@@ -114,14 +114,22 @@ foreach ($abi in $Abis) {
     $defs = @()
     foreach ($k in $addons.Keys) { $defs += "-D$($addons[$k].flag)" }
     $out = Join-Path $abiDir 'libspbass.so'
+    # ⚠️ -llog 不能省：sp_bass.c 用 __android_log_print()（liblog.so 导出）。
+    #    漏掉它时链接器**不报错**（共享库默认允许未定义符号），但产出的 .so 里会留下一个
+    #    悬空符号；而 Android 的 clang 默认加 -z now（BIND_NOW，可用 readelf -d 看到），
+    #    dlopen 时要立即重定位**全部**符号 → 报 "cannot locate symbol __android_log_print"
+    #    → System.loadLibrary("spbass") 抛异常 → available()=false → 整个 App 静默退回
+    #    系统 MediaPlayer。2026-09-20 的 4743b0d 就是这么把 BASS 打死的（一个月没人发现，
+    #    因为 available() 当时把异常吞了）。-Wl,--no-undefined 是防复发的门闩：宁可编译失败。
     $clangArgs = @(
         "--target=$($targets[$abi].cc)$ApiLevel",
         '-shared', '-O2', '-fPIC', '-Wall',
+        '-Wl,--no-undefined',
         "-I$incDir",
         "-I$(Join-Path $sysroot 'usr\include')",
         (Join-Path $jniDir 'sp_bass.c'),
         "-L$abiDir",
-        '-lbass'
+        '-lbass', '-llog'
     ) + $defs + @('-o', $out)
     if ($addons.Contains('DSD')) { $clangArgs += '-lbassdsd' }
     if ($addons.Contains('FLAC')) { $clangArgs += '-lbassflac' }

@@ -125,6 +125,9 @@ android/
 | 后台 | 前台服务 + MediaSession：通知栏 3 键、锁屏、耳机按键、音频焦点（来电/其他 App 抢占时自动暂停、拔出耳机暂停） |
 | 歌词 | 服务端同步歌词（`getLyricsBySongId`）→ 服务端 LRC（`getLyrics`）→ LRCLIB → 网易云兜底；卡拉OK 滚动高亮 |
 | 媒体管理 | 收藏（红心）、1–5 星评分、加入歌单/新建歌单/重命名/删除/移除曲目、播放上报（scrobble） |
+| 下载 / 分享 | 「下载到本机」把原文件落到设备（API 29+ 走 `MediaStore`「下载」目录，失败退回 App 专属目录）；「创建分享链接」调用 `createShare` 后复制 URL 到剪贴板 |
+| 电台 / 在线 | **互联网电台**页（`getInternetRadioStations` + 增删改，直连流播放，非 admin 可能 403/404 优雅降级）；**在线**页（`getNowPlaying`，其他客户端正在播放） |
+| 艺术家资料 | 艺术家详情页展示 `getArtistInfo2` 简介、相似歌手（可点 chip）、`getTopSongs` 热门歌曲 |
 | 外观 | 6 套主题（深邃黑/月光白/森林绿/午夜蓝/落日橙/玫瑰紫）+ 6 种强调色，设置页即时切换；**没有封面的曲目/专辑/艺术家用「音符占位图」**（不留空白，艺术家的占位跟着圆形头像一起变圆） |
 
 ### 服务端适配（实测「道理鱼音乐 / Music Tap」，Subsonic 1.16.0）
@@ -153,8 +156,11 @@ android/
 | EQ/DSP/频谱 | 10 段 EQ + DSP + 实时频谱 | 未实现 | 依赖 BASS_FX，同上 |
 | Gapless / 淡入淡出 | 支持 | 未实现 | 需要双播放器接力，本轮不做（已留 TODO） |
 | 全局快捷键 | 支持 | 不适用 | 移动端无此概念，改用通知栏/耳机按键 |
-| 下载原文件 | 支持 | 未实现 | 需要 MediaStore 落盘流程 |
-| 分享链接 | 支持 | 复制播放链接 | — |
+| 下载原文件 | 支持 | 支持 | API 29+ 落 `MediaStore`「下载」目录，失败退回 App 专属外部目录 |
+| 分享链接 | 支持 | 支持（`createShare` → 复制 URL 到剪贴板） | 只复制链接，不直接外发 |
+| 互联网电台 | 支持 | 支持（列表 + 增删改，直连流播放） | 非 admin 可能 403、delete 可能 404 → 只提示 |
+| 其他客户端正在播放 | 支持 | 支持（`getNowPlaying`「在线」页） | — |
+| 艺术家简介 / 相似歌手 / 热门歌曲 | 支持 | 支持（艺术家详情页） | `getArtistInfo2` + `getTopSongs` |
 
 ---
 
@@ -221,6 +227,24 @@ powershell -File tools\dev-push-config.ps1
 16. **播放期间要持有 `PARTIAL_WAKE_LOCK`**（清单里声明了 WAKE_LOCK 权限但以前从没用过）：
    屏幕关闭时保证心跳按时跑；暂停 / 停止 / 彻底放不了时释放。
    音频焦点也要区分「永久失去」和「临时失去」—— 后者（导航播报、来电、车机切源）焦点回来要自动续播。
+17. **★ 原生库重编后必须验 `BassNative.available()==true`（2026-09-20 的真实事故，2026-10-16 才查明）**：
+   `sp_bass.c` 用了 `__android_log_print()`，而 `build-native.ps1` 当时**没加 `-llog`**。
+   共享库默认允许未定义符号，所以**编译期一声不响**，产出的 `libspbass.so` 只留下一个悬空符号；
+   而 Android 工具链默认 `-z now`（BIND_NOW，`readelf -d` 可见），`dlopen` 要**立即重定位全部符号**
+   → `System.loadLibrary("spbass")` 抛 `cannot locate symbol "__android_log_print"` → `available()=false`
+   → **整个 App 静默退回系统 MediaPlayer**：m4a（moov 在尾部）播不了、没有预取/断流重连、
+   没有「先下载后播」兜底，MediaPlayer 反复 Range 重试还会把蜂窝射频拉满（耗电翻倍）。
+   表现完全像「App 自己的 bug」，实际是原生库根本没加载 —— **藏了一个月**，
+   最后靠真机 `playback.log` 里 `engine=BASS` 在 09-20 21:03 之后彻底消失、`engine=SYSTEM` 接管才定位。
+   已做的加固：脚本加 `-llog` + `-Wl,--no-undefined`（宁可编译失败，也不产出坏库）；
+   `BassNative.available()` 失败时打异常堆栈（以前是静默 `catch`）；
+   **装机判据固定为 logcat 里出现 `BASS 原生库可用=true`**（tag `SubsonicPlayer`）。
+18. **当前仓库里的 `jniLibs/**/libspbass.so` 是手工补过 `DT_NEEDED` 的产物**（2026-10-16）：
+   开发机**没有 NDK**（`<SDK>\ndk` 不存在，`ANDROID_NDK_HOME` 也没设），没法按上面的正法重编，
+   于是把 `.dynstr` 里那条**该库根本没用到**的 `libdl.so`（`readelf --dyn-syms` 确认无任何 dl* 导入）
+   原位改名为 `liblog.so`（等长槽位 + 后续零填充，文件大小不变）；真机验证 `BASS 原生库可用=true`，
+   播放恢复 BASS。**拿到 NDK 后请用 `tools\build-native.ps1 -Abis arm64-v8a,x86_64` 重编正式产物覆盖它**，
+   别让这个补丁长期留在仓库里。
 
 
 ## 八、耗电模型与「不要做」清单（2026-09-20，三路专家 + 真机 batterystats）

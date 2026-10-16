@@ -46,6 +46,10 @@ powershell -File tools\gen-icons.ps1
 8. **网络请求失败必须可重试、不能白屏不能崩**；服务端脏数据（空 `coverArt`、`getBookmarks` 返回空体、`bitrate`/`bitRate` 重复键）都要容错。
 9. **服务器凭据不硬编码、不打印、不进日志**：`Settings` 只存 `AndroidKeyStore` 加密后的密文（`Secret`），内存中的明文不落盘。
 10. **`Select-Object -First N` 会提前终止上游进程**（探测脚本被 EPIPE 杀过），跑 Node/长输出脚本时改用 `-Last N` 或重定向到文件。
+11. **动了 `app/jni/sp_bass.c` 就必须 `tools\build-native.ps1` 重编，并在真机确认 logcat 有 `BASS 原生库可用=true`**（tag `SubsonicPlayer`）。
+    `.so` 里只要有一个解析不到的符号（典型：调了 `__android_log_print` 却漏 `-llog`），`dlopen` 就**整库失败**，
+    App 会**静默**退回系统 MediaPlayer —— 不崩、不报错，只是 m4a 放不了、没有断流重连、耗电翻倍，极难查（2026-09-20 踩过，藏了一个月）。
+    链接期用 `-Wl,--no-undefined` 兜住；本机**没有 NDK** 时无法重编，只能临时改 `.dynstr`（见 `README.md` 踩坑 18）。
 
 ## 关键目录
 
@@ -69,7 +73,12 @@ powershell -File tools\gen-icons.ps1
   ⚠️ 插件必须显式 `BASS_PluginLoad` 才生效（见 `sp_bass.c` 的 `sp_load_plugins()`）——
   2026-09-17 之前漏了这一步，导致 .ape/.dsf/.wv 一律 `BASS_ERROR_FILEFORM(41)` 被当成「坏文件」，
   还被误记成「安卓端就是不支持」。
-- 下载原文件、分享链接（仅复制播放链接）未实现。
+- 下载原文件：歌曲「⋮」菜单 →「下载到本机」，API 29+ 落 `MediaStore`「下载」目录，失败退回 App 专属外部目录。
+- 分享链接：歌曲「⋮」菜单 →「创建分享链接」，服务端 `createShare` 成功后把 URL 复制到剪贴板（仅复制链接，不外发）。
+- 互联网电台：新增「电台」页（`getInternetRadioStations` + 增删改），点条目用 `Player` 直连流地址播放（`Item.streamUrl`）。
+  ⚠️ 非 admin 账号访问电台端点可能 403、`deleteInternetRadioStation` 在部分实现上 404 —— 一律只提示、不崩。
+- 「在线」页：`getNowPlaying`，列出其他客户端正在播放的曲目。
+- 艺术家详情页展示 `getArtistInfo2` 简介、可点的相似歌手 chip、`getTopSongs` 热门歌曲。
 - 「全部歌曲」没有服务端端点，是按专辑分页展开的渐进式加载，首次进入需要滚一会儿才完整。
 - 「最近播放」是本机记录（`sp_history`），不是服务端 scrobble 历史。
 - **服务端脏数据**：它对不认识的格式（APE/DSD 等）返回**空 `suffix`**，只在 `contentType` 里给对 MIME。

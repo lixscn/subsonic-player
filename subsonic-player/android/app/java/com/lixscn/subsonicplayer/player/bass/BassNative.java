@@ -35,6 +35,10 @@ public final class BassNative {
             loaded = true;
         } catch (Throwable t) {
             loaded = false;
+            // ★ 一定要把原因打出来。这里以前是**静默**吞异常，于是 2026-09-20 的
+            //   libspbass.so 因为漏链 -llog 而 dlopen 失败时，表现只是「所有歌都走系统
+            //   MediaPlayer」：m4a 播不了、没有断流重连，查了一个月才发现原生库根本没加载。
+            android.util.Log.e("SubsonicPlayer", "libspbass.so 加载失败 → 本进程退回系统 MediaPlayer", t);
         }
         return loaded;
     }
