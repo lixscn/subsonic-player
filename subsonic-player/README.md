@@ -120,7 +120,7 @@ powershell -ExecutionPolicy Bypass -File publish.ps1 -Platform win-x64,linux-x64
 每次 `push` / `pull_request`，GitHub Actions 在 **Windows / Ubuntu / macOS 真机** 编译并发布三平台；打 `v*` tag 时自动创建 GitHub Release 并挂载三平台 zip。
 
 ```bash
-git tag v1.1.0 && git push origin v1.1.0   # 自动发版
+git tag v1.2.0 && git push origin v1.2.0   # 自动发版
 ```
 
 ## 📱 Android 版（新）
