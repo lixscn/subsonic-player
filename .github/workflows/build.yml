@@ -1,9 +1,16 @@
 name: Build
 
-# CI锛氭瘡娆?push/PR 鍦ㄧ湡瀹炵洰鏍?OS 涓婄紪璇?鍙戝竷楠岃瘉锛涙墦 v* tag 鏃惰嚜鍔ㄥ彂鐗堬紙GitHub Release 鎸傝浇涓夊钩鍙?zip锛夈€?#
-# 鍏抽敭鐐癸細
-#   - 姣?OS 鏄惧紡 restore/build/publish 涓斿甫 -r <rid>锛?#       Windows 鐢?`-r win-x64`锛堣８杩樺師锛岄伩鍏?-p:TargetFramework 浼犳挱鍒?Core锛?#       Linux/macOS 鐢?`-p:TargetFramework=net10.0 -r <rid>`锛堥檺瀹氬綋鍓?TFM锛岄伩鍏嶈繕鍘?net10.0-windows 涓撳睘 TFM锛?#   - macOS runner 鏄?arm64锛屼絾 BASS/CEF 鍘熺敓涓?x64 鈫?蹇呴』 -r osx-x64锛屽惁鍒欐壘涓嶅埌 libEGL/libGLESv2/libvk_swiftshader銆?#   - 鍙戝竷鐩綍锛坆in/Release/<tfm>/<rid>/锛夋暣浣撲綔涓?artifact 涓婁紶锛涘彂鐗?job 涓嬭浇鍚庣粺涓€鎵撴垚 <rid>.zip銆?#
-# 璇存槑锛欰ndroid锛圫ubsonicPlayer.Mobile锛変负 P6 鍗犱綅宸ョ▼鏈帴鍏ワ紱settings.json 鏈彁浜や粨搴撱€?
+# CI：每次 push / PR 在真实的 Windows / Linux / macOS runner 上编译并验证发布；
+# 打 v* tag 时，等三平台构建完成后自动打包 zip 并创建 GitHub Release。
+#
+# 注意：
+#   - 每平台显式 restore/build/publish 并带 -r <rid>。
+#   - Windows 用 -r win-x64；Linux / macOS 用 -p:TargetFramework=net10.0 -r <rid>，
+#     避免把 net10.0-windows10.0.19041.0 传给不支持的平台。
+#   - macOS runner 是 arm64，但 BASS/CEF 原生是 x64，所以固定 -r osx-x64。
+#   - Android 原生客户端不走这里的桌面 CI，由 subsonic-player/android/build.ps1 独立构建。
+#   - 发布依赖 `needs: build` 必须单独成行，不能写进注释。
+
 on:
   push:
     branches: [main]
@@ -64,7 +71,8 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    # 鎵?v* tag 鏃惰Е鍙戯細绛?build 鐭╅樀瀹屾垚鍚庯紝鎶婂悇骞冲彴鎵撳寘鎴?zip 骞跺垱寤?GitHub Release銆?    needs: build
+    # 必须等 build 矩阵所有平台都成功后再下载 artifact、打包并创建 Release。
+    needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
