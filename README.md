@@ -108,6 +108,8 @@ Start-Process "src/SubsonicPlayer.Cef/bin/Debug/net10.0-windows10.0.19041.0/Subs
 
 **首次使用**：启动后在「设置 → 音乐服务器」填写服务器地址（内网/外网）、用户名、密码即可。凭据加密存储（Windows DPAPI / 其他平台 AES-GCM），**不硬编码、不提交仓库**。
 
+**绿色版（便携）**：exe 同目录放一个 `portable.flag`（或 `data\` 子目录），配置/曲库/缓存就会存到 `<exe>\data\`，**服务器配置随包走**，换机只需整个文件夹拷走；重新打包也不会清空（详见 `dotnet/README.md`）。
+
 **跨平台发布**（自包含，无需装 .NET）：
 
 ```powershell

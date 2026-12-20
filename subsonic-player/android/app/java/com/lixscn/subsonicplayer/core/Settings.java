@@ -220,6 +220,27 @@ public class Settings {
         sp.edit().putBoolean("volumeNormalization", b).apply();
     }
 
+    /** 划掉最近任务后是否继续后台播放（默认 false：划掉即停）。 */
+    public boolean keepPlayingOnTaskRemoved() {
+        return sp.getBoolean("keepPlayingOnTaskRemoved", false);
+    }
+
+    public void setKeepPlayingOnTaskRemoved(boolean b) {
+        sp.edit().putBoolean("keepPlayingOnTaskRemoved", b).apply();
+    }
+
+    /**
+     * 蓝牙/车载歌词模式（AVRCP 没有歌词字段，只能借用标题/专辑字段）：
+     * 0 = 关闭；1 = 歌词放「专辑」行（保留歌名）；2 = 歌词放「标题」行（歌词当歌名）。
+     */
+    public int btLyricsMode() {
+        return sp.getInt("btLyricsMode", 0);
+    }
+
+    public void setBtLyricsMode(int m) {
+        sp.edit().putInt("btLyricsMode", m).apply();
+    }
+
     public int volume() {
         return sp.getInt("volume", 100);
     }

@@ -93,6 +93,18 @@ public class LibraryPage extends Page {
                 act.push(Pages.genres(act));
             }
         }));
+        entries.add(new Entry(R.drawable.ic_radio, "电台", "互联网电台（直连流播放）", new Runnable() {
+            @Override
+            public void run() {
+                act.openRadio();
+            }
+        }));
+        entries.add(new Entry(R.drawable.ic_online, "在线", "其他客户端正在播放", new Runnable() {
+            @Override
+            public void run() {
+                act.openOnline();
+            }
+        }));
         entries.add(new Entry(R.drawable.ic_history, "最近播放", "本机播放记录", new Runnable() {
             @Override
             public void run() {

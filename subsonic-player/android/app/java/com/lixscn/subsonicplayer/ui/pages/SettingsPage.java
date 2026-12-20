@@ -48,6 +48,7 @@ public class SettingsPage extends Page {
         buildServerSection();
         buildAppearanceSection();
         buildPlaybackSection();
+        buildKeepAliveSection();
         buildStorageSection();
         buildAboutSection();
         return sv;
@@ -468,6 +469,24 @@ public class SettingsPage extends Page {
             }
         });
 
+        // 蓝牙/车载歌词：AVRCP 没有歌词字段，只能借用标题/专辑行（和主流音乐 App 一样）
+        choiceRow("蓝牙/车载歌词", btLyricsModeName(lib.settings().btLyricsMode()), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final String[] modes = {"关闭", "显示在「专辑」行（保留歌名）", "显示在「标题」行（歌词当歌名）"};
+                Ui.choose(act, "蓝牙/车载歌词", modes, lib.settings().btLyricsMode(), new Ui.OnInput() {
+                    @Override
+                    public void onInput(String text) {
+                        try {
+                            lib.settings().setBtLyricsMode(Integer.parseInt(text));
+                        } catch (Exception ignored) {
+                        }
+                        act.refreshCurrent();
+                    }
+                });
+            }
+        });
+
         // 缓存用量 + 一键清空（上限 4GB，用户得看得见它吃了多少）
         choiceRow("播放缓存", playCacheText(), new View.OnClickListener() {
             @Override
@@ -503,6 +522,17 @@ public class SettingsPage extends Page {
         }
     }
 
+    private static String btLyricsModeName(int m) {
+        switch (m) {
+            case 1:
+                return "显示在「专辑」行（保留歌名）";
+            case 2:
+                return "显示在「标题」行（歌词当歌名）";
+            default:
+                return "关闭";
+        }
+    }
+
     private static String modeName(int m) {
         switch (m) {
             case 1:
@@ -529,6 +559,162 @@ public class SettingsPage extends Page {
         row.setOnClickListener(l);
         Ui.tappable(row, act, c.text);
         content.addView(row);
+    }
+
+    // ---------------- 后台保活 ----------------
+
+    private void buildKeepAliveSection() {
+        final Theme.Colors c = Ui.colors(act);
+        content.addView(Ui.sectionHeader(act, "后台保活", null, null));
+
+        LinearLayout row = Ui.row(act);
+        Ui.pad(row, act, 16, 12, 16, 12);
+        TextView label = Ui.text(act, "划掉最近任务后继续播放", 15, c.text);
+        row.addView(label, Ui.lpWeight(1));
+        final CheckBox cb = new CheckBox(act);
+        cb.setChecked(lib.settings().keepPlayingOnTaskRemoved());
+        cb.setButtonTintList(android.content.res.ColorStateList.valueOf(c.accent));
+        row.addView(cb);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                cb.setChecked(!cb.isChecked());
+                lib.settings().setKeepPlayingOnTaskRemoved(cb.isChecked());
+            }
+        });
+        cb.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                lib.settings().setKeepPlayingOnTaskRemoved(cb.isChecked());
+            }
+        });
+        content.addView(row);
+
+        TextView tip = Ui.text(act,
+                "MIUI / 澎湃会主动杀后台（连前台服务也杀）。音乐老是停或进程被杀时，把下面三项都放开：",
+                12, c.textDim);
+        Ui.pad(tip, act, 16, 4, 16, 8);
+        content.addView(tip);
+
+        choiceRow("自启动", "去开启", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openMiuiAutostart();
+            }
+        });
+        choiceRow("省电策略", "设为「无限制」", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openMiuiPowerSettings();
+            }
+        });
+        choiceRow("电池优化", batteryOptText(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                requestIgnoreBatteryOptimization();
+            }
+        });
+        choiceRow("通知权限", notificationText(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                requestNotificationPermission();
+            }
+        });
+    }
+
+    private String batteryOptText() {
+        if (android.os.Build.VERSION.SDK_INT < 23) return "无需设置";
+        android.os.PowerManager pm = (android.os.PowerManager)
+                act.getSystemService(android.content.Context.POWER_SERVICE);
+        boolean ok = pm != null && pm.isIgnoringBatteryOptimizations(act.getPackageName());
+        return ok ? "已加入白名单" : "未加入（点此申请）";
+    }
+
+    private String notificationText() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return "已授权";
+        boolean ok = act.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        return ok ? "已授权" : "未授权（点此申请）";
+    }
+
+    private void requestNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && act.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            act.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1002);
+        } else {
+            act.toast("通知权限已授权");
+        }
+    }
+
+    private void requestIgnoreBatteryOptimization() {
+        if (android.os.Build.VERSION.SDK_INT < 23) {
+            act.toast("系统无需设置");
+            return;
+        }
+        android.os.PowerManager pm = (android.os.PowerManager)
+                act.getSystemService(android.content.Context.POWER_SERVICE);
+        if (pm != null && pm.isIgnoringBatteryOptimizations(act.getPackageName())) {
+            act.toast("已在电池优化白名单");
+            return;
+        }
+        try {
+            android.content.Intent i = new android.content.Intent(
+                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            i.setData(android.net.Uri.parse("package:" + act.getPackageName()));
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+        } catch (Exception e) {
+            try {
+                act.startActivity(new android.content.Intent(
+                        android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (Exception e2) {
+                openAppDetails();
+            }
+        }
+    }
+
+    private void openMiuiAutostart() {
+        try {
+            android.content.Intent i = new android.content.Intent("miui.intent.action.OP_AUTO_START");
+            i.addCategory(android.content.Intent.CATEGORY_DEFAULT);
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+        } catch (Exception e) {
+            openAppDetails();
+        }
+    }
+
+    private void openMiuiPowerSettings() {
+        try {
+            android.content.Intent i = new android.content.Intent("miui.intent.action.POWER_HIDE_MODE_APP_LIST");
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+            return;
+        } catch (Exception ignored) {
+        }
+        try {
+            android.content.Intent i = new android.content.Intent();
+            i.setComponent(new android.content.ComponentName("com.miui.powerkeeper",
+                    "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"));
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+            return;
+        } catch (Exception ignored) {
+        }
+        openAppDetails();
+    }
+
+    private void openAppDetails() {
+        try {
+            android.content.Intent i = new android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            i.setData(android.net.Uri.parse("package:" + act.getPackageName()));
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+        } catch (Exception e) {
+            act.toast("无法打开系统设置");
+        }
     }
 
     // ---------------- 存储 ----------------

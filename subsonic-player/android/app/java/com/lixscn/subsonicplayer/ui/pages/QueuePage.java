@@ -284,6 +284,8 @@ public class QueuePage extends Page implements Player.Listener {
     @Override
     public void onResume() {
         sync();
+        resetFollowPlaying();
+        followPlaying(list, items, 0, true);
     }
 
     @Override
@@ -297,6 +299,10 @@ public class QueuePage extends Page implements Player.Listener {
     @Override
     public void onTrackChanged(Item song) {
         sync();
+        if (isShown()) {
+            resetFollowPlaying();
+            followPlaying(list, items, 0, true);
+        }
     }
 
     @Override

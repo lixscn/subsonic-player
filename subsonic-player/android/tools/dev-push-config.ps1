@@ -44,9 +44,22 @@ $tmp = Join-Path $env:TEMP 'sp-server.json'
 $adbArgs = @()
 if ($Serial) { $adbArgs += @('-s', $Serial) }
 
-& $Adb @adbArgs shell "mkdir -p /sdcard/Android/data/$Pkg/files" 2>&1 | Out-Null
-& $Adb @adbArgs push $tmp "/sdcard/Android/data/$Pkg/files/server.json" 2>&1 | Select-Object -Last 1
-Remove-Item $tmp -Force
+$prevEap = $ErrorActionPreference
+$pushCode = 1
+try {
+    & $Adb @adbArgs shell "mkdir -p /sdcard/Android/data/$Pkg/files" 2>&1 | Out-Null
+    # adb 的常规进度是写到 stderr 的；Windows PowerShell 5.1 在 ErrorActionPreference=Stop 下
+    # 会把它当终止错误抛出，脚本当场退出、后面的 Remove-Item 永远执行不到 → %TEMP% 里
+    # 留下含明文密码的 sp-server.json（2026-12-20 实测踩到）。这里显式用 Continue + finally 清理。
+    $ErrorActionPreference = 'Continue'
+    $pushOut = & $Adb @adbArgs push $tmp "/sdcard/Android/data/$Pkg/files/server.json" 2>&1 | Select-Object -Last 1
+    $pushCode = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $prevEap
+    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+}
+if ($pushCode -ne 0) { throw "推送配置失败（adb exit $pushCode）" }
+Write-Host $pushOut
 
 Write-Host "已推送配置：$($svc.Name) / 内网=$lanUrl / 外网=$(if ($wanUrl) { $wanUrl } else { '(未设置)' }) / 用户 $($svc.Username)（密码未回显）"
 

@@ -144,9 +144,15 @@ public class Library {
             SubsonicClient.ApiException a = (SubsonicClient.ApiException) e;
             if (a.code == 40) return "用户名或密码错误";
             if (a.code == 41) return "服务端不支持该操作";
-            if (a.code == 50) return "服务端未开启该功能";
+            if (a.code == 50) return "服务端未开启该功能或账号无权限";
             if (a.code == 70) return "未找到该曲目";
             return a.getMessage() + "（code " + a.code + "）";
+        }
+        if (e instanceof Http.HttpException) {
+            Http.HttpException h = (Http.HttpException) e;
+            if (h.status == 401 || h.status == 403) return "没有权限（服务端限制或非管理员账号）";
+            if (h.status == 404) return "服务端不支持该接口（404）";
+            return "服务端返回 HTTP " + h.status;
         }
         if (e instanceof java.net.SocketTimeoutException) return "连接超时，请检查服务器地址";
         if (e instanceof java.net.UnknownHostException) return "无法解析服务器地址";
@@ -807,6 +813,97 @@ public class Library {
             @Override
             public Item run() throws Exception {
                 return client.getSong(id);
+            }
+        }, done);
+    }
+
+    // ---------------- 艺术家简介 / 热门歌曲 / 在线 / 电台 / 分享 ----------------
+
+    public void artistInfo(final String artistId, Done<SubsonicClient.ArtistInfo> done) {
+        final String key = "artistInfo:" + artistId;
+        SubsonicClient.ArtistInfo cached = fromCache(key, 30 * 60 * 1000L);
+        if (cached != null && done != null) {
+            done.ok(cached);
+            return;
+        }
+        run(new Work<SubsonicClient.ArtistInfo>() {
+            @Override
+            public SubsonicClient.ArtistInfo run() throws Exception {
+                return client.getArtistInfo2(artistId);
+            }
+        }, wrap(key, done));
+    }
+
+    public void topSongs(final String artistName, Done<List<Item>> done) {
+        final String key = "topSongs:" + artistName;
+        List<Item> cached = fromCache(key, 10 * 60 * 1000L);
+        if (cached != null && done != null) {
+            done.ok(cached);
+            return;
+        }
+        run(new Work<List<Item>>() {
+            @Override
+            public List<Item> run() throws Exception {
+                return client.getTopSongs(artistName);
+            }
+        }, wrap(key, done));
+    }
+
+    public void nowPlaying(Done<List<Item>> done) {
+        run(new Work<List<Item>>() {
+            @Override
+            public List<Item> run() throws Exception {
+                return client.getNowPlaying();
+            }
+        }, done);
+    }
+
+    public void radioStations(Done<List<Item>> done) {
+        run(new Work<List<Item>>() {
+            @Override
+            public List<Item> run() throws Exception {
+                return client.getInternetRadioStations();
+            }
+        }, done);
+    }
+
+    public void createRadioStation(final String name, final String streamUrl, final String homepageUrl,
+                                   Done<Boolean> done) {
+        run(new Work<Boolean>() {
+            @Override
+            public Boolean run() throws Exception {
+                client.createInternetRadioStation(name, streamUrl, homepageUrl);
+                return Boolean.TRUE;
+            }
+        }, done);
+    }
+
+    public void updateRadioStation(final String id, final String name, final String streamUrl,
+                                   final String homepageUrl, Done<Boolean> done) {
+        run(new Work<Boolean>() {
+            @Override
+            public Boolean run() throws Exception {
+                client.updateInternetRadioStation(id, name, streamUrl, homepageUrl);
+                return Boolean.TRUE;
+            }
+        }, done);
+    }
+
+    public void deleteRadioStation(final String id, Done<Boolean> done) {
+        run(new Work<Boolean>() {
+            @Override
+            public Boolean run() throws Exception {
+                client.deleteInternetRadioStation(id);
+                return Boolean.TRUE;
+            }
+        }, done);
+    }
+
+    public void createShare(final String id, final String description, Done<SubsonicClient.Share> done) {
+        run(new Work<SubsonicClient.Share>() {
+            @Override
+            public SubsonicClient.Share run() throws Exception {
+                return client.createShare(id, description);
             }
         }, done);
     }

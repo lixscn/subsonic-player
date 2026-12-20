@@ -20,9 +20,7 @@ public sealed class AesSecretProtector : ISecretProtector
 
     public AesSecretProtector()
     {
-        var dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "subsonic-player");
+        var dir = AppPaths.DataDirectory;
         Directory.CreateDirectory(dir);
         var keyFile = Path.Combine(dir, "secret.key");
 

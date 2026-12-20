@@ -34,6 +34,18 @@ public class ItemAdapter extends BaseAdapter {
 
         /** 点击行尾「⋮」（网格模式为长按） */
         void onItemMore(Item item, int position, View anchor);
+
+        /**
+         * 长按一行。返回 true 表示已处理（通常是进入多选态），
+         * 返回 false 时保持原行为（什么也不发生）。
+         */
+        default boolean onItemLongPress(Item item, int position) {
+            return false;
+        }
+
+        /** 多选态下选中数量变化（0 = 已退出多选） */
+        default void onSelectionChanged(int count) {
+        }
     }
 
     private final Context ctx;
@@ -48,6 +60,12 @@ public class ItemAdapter extends BaseAdapter {
      * 纯浏览列表（收藏 / 专辑 / 全部歌曲 / 搜索 / 最近播放…）保持干净，不加这个标签。
      */
     private boolean showLocalBadge;
+
+    /** 多选态：长按进入，点击行切换选中 */
+    private boolean selectionMode;
+    /** 用 id 做 key，保证列表刷新/分页后选中状态不丢 */
+    private final java.util.LinkedHashMap<String, Item> selected =
+            new java.util.LinkedHashMap<String, Item>();
 
     public ItemAdapter(Context ctx, List<Item> items, int mode, Listener listener) {
         this(ctx, items, mode, 3, listener);
@@ -65,6 +83,52 @@ public class ItemAdapter extends BaseAdapter {
     public ItemAdapter showLocalBadge(boolean show) {
         this.showLocalBadge = show;
         return this;
+    }
+
+    // ---------------- 多选 ----------------
+
+    public boolean isSelectionMode() {
+        return selectionMode;
+    }
+
+    /** 进入/退出多选态；退出时清空选中 */
+    public void setSelectionMode(boolean on) {
+        if (selectionMode == on) return;
+        selectionMode = on;
+        if (!on) selected.clear();
+        notifyDataSetChanged();
+    }
+
+    public boolean isSelected(Item it) {
+        return it != null && selected.containsKey(keyOf(it));
+    }
+
+    /** 切换选中；返回切换后的选中数量 */
+    public int toggleSelection(Item it) {
+        if (it == null) return selected.size();
+        String k = keyOf(it);
+        if (selected.containsKey(k)) selected.remove(k);
+        else selected.put(k, it);
+        return selected.size();
+    }
+
+    public int selectedCount() {
+        return selected.size();
+    }
+
+    public List<Item> selectedItems() {
+        return new java.util.ArrayList<Item>(selected.values());
+    }
+
+    public void clearSelection() {
+        selected.clear();
+        notifyDataSetChanged();
+    }
+
+    private static String keyOf(Item it) {
+        if (it == null) return "";
+        if (it.id != null && it.id.length() > 0) return it.id;
+        return (it.title == null ? "" : it.title) + "|" + (it.artist == null ? "" : it.artist);
     }
 
     @Override
@@ -94,6 +158,8 @@ public class ItemAdapter extends BaseAdapter {
         LinearLayout root;
         CircleCover cover;
         TextView title, subtitle, trailing;
+        /** 多选态左侧的勾选圈 */
+        TextView check;
         /** 「本地」标志：这首已经在 sp-cache 里有完整文件，重播零流量 */
         TextView local;
         ImageView more, chevron;
@@ -132,6 +198,13 @@ public class ItemAdapter extends BaseAdapter {
             LinearLayout row = Ui.row(ctx);
             row.setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 8), Ui.dp(ctx, 10), Ui.dp(ctx, 8));
             row.setMinimumHeight(Ui.dp(ctx, 64));
+
+            TextView check = Ui.text(ctx, "", 14, t.accentText);
+            check.setGravity(Gravity.CENTER);
+            check.setVisibility(View.GONE);
+            LinearLayout.LayoutParams chlp = Ui.lp(Ui.dp(ctx, 24), Ui.dp(ctx, 24));
+            chlp.rightMargin = Ui.dp(ctx, 10);
+            row.addView(check, chlp);
 
             CircleCover cover = new CircleCover(ctx);
             cover.setCornerRadius(Ui.dp(ctx, 8));
@@ -180,6 +253,7 @@ public class ItemAdapter extends BaseAdapter {
             h.local = local;
             h.more = more;
             h.chevron = chevron;
+            h.check = check;
             row.setTag(h);
             // 涟漪只在创建时设置一次：每绑一次就再套一层 RippleDrawable 会层层嵌套，
             // 长列表滚动后背景树会深到影响绘制/点击响应
@@ -229,13 +303,43 @@ public class ItemAdapter extends BaseAdapter {
         h.chevron.setVisibility(isSong ? View.GONE : View.VISIBLE);
         h.more.setVisibility(isSong ? View.VISIBLE : View.VISIBLE);
 
+        // 多选态：左侧勾选圈；勾上后行尾的 ⋮ 先收起，避免误点
+        boolean picked = selectionMode && isSelected(it);
+        h.check.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
+        if (selectionMode) {
+            h.check.setText(picked ? "✓" : "");
+            h.check.setBackground(picked
+                    ? Ui.rect(t.accent, Ui.dp(ctx, 12))
+                    : Ui.rect(0x00000000, Ui.dp(ctx, 12), t.border, Ui.dp(ctx, 1)));
+            h.more.setVisibility(View.GONE);
+            h.chevron.setVisibility(View.GONE);
+        }
+
         final int pos = position;
         h.root.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (selectionMode) {
+                    toggleSelection(it);
+                    notifyDataSetChanged();
+                    if (listener != null) listener.onSelectionChanged(selected.size());
+                    return;
+                }
                 if (listener != null) listener.onItemClick(it, pos);
                 // 点了之后马上重绘，让"正在播放"高亮即时生效（不用等滚动或重进页面）
                 notifyDataSetChanged();
+            }
+        });
+        h.root.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                if (selectionMode) {
+                    toggleSelection(it);
+                    notifyDataSetChanged();
+                    if (listener != null) listener.onSelectionChanged(selected.size());
+                    return true;
+                }
+                return listener != null && listener.onItemLongPress(it, pos);
             }
         });
         h.more.setOnClickListener(new View.OnClickListener() {

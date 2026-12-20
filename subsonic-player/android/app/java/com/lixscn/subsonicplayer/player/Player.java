@@ -234,13 +234,74 @@ public class Player {
     private int preloadGen;
     /** 已经安排过「后台预下载」的曲目 id（MP4 家族用；失败也不重试，见 prefetchMp4） */
     private volatile String prefetchingTrackId = "";
+    /**
+     * 播放代次：每次真正起播（startCurrent）自增。后台「边播边存 / 预下载」只服务发起时那一次起播：
+     * 用户连跳几首后，旧任务若不中止就会叠成 N 个下载线程，白耗流量电量还和当前流抢带宽
+     * （2026-12-20 模拟器实测：6 秒切一首，9 首叠出 9 个后台下载，全部在跑且各占 ~163KB/s）。
+     */
+    private volatile int playbackEpoch;
+    /** 最近一次 startCurrent 的曲目 id：同一首切网续播/重新起播时，旧的后台缓存任务可以继续 */
+    private volatile String playbackSongId = "";
     /** 预取失败的曲目与时刻：曲尾那 15 秒里心跳每拍都会调 preloadNext，失败要退避，别反复砸网络 */
     private volatile String prefetchFailedTrackId = "";
     private volatile long prefetchFailedAt;
-    /** 「边播边存」进度：正在缓存的曲目 id + 已下载字节 + 总字节（给进度条画浅色缓冲段用） */
+    /** 「边播边存 / 前台下载」进度：曲目 id + 已下载字节 + 总字节（进度条/浮层用） */
     private volatile String cacheSongId = "";
     private volatile int cacheDownloaded;
     private volatile int cacheTotal;
+    /** 当前下载速度（字节/秒），给浮层显示「1.2 MB/s · 剩余 N 分」 */
+    private volatile int cacheBps;
+    /** 当前「用户正等着听」的前台下载曲目 id：后台预取看到它就让位 */
+    private volatile String foregroundDownloadId = "";
+    /** 前台「先下载后播」期间的 CPU 唤醒锁（慢速下载可能持续几分钟，息屏不能被休眠打断） */
+    private android.os.PowerManager.WakeLock downloadWake;
+
+    private void acquireDownloadWake() {
+        try {
+            if (downloadWake == null) {
+                android.os.PowerManager pm = (android.os.PowerManager)
+                        appCtx.getSystemService(Context.POWER_SERVICE);
+                if (pm == null) return;
+                downloadWake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                        "subsonic:download");
+                downloadWake.setReferenceCounted(false);
+            }
+            if (!downloadWake.isHeld()) downloadWake.acquire();
+        } catch (Throwable t) {
+            PlayLog.w(TAG, "获取下载唤醒锁失败（不影响下载）", t);
+        }
+    }
+
+    private void releaseDownloadWake() {
+        try {
+            if (downloadWake != null && downloadWake.isHeld()) downloadWake.release();
+        } catch (Throwable ignored) {
+        }
+    }
+
+
+    /** 移动网络下播放「下载后播」的大文件前先问用户（值同 LARGE_FILE_BYTES，避免前向引用） */
+    private static final long METERED_CONFIRM_BYTES = 32L * 1024 * 1024;
+    /** 用户已确认过「移动网络也要下」的曲目 id */
+    private String meteredConfirmedTrackId = "";
+    /** 正在等确认框的曲目 id（防重复弹窗） */
+    private String meteredPendingTrackId = "";
+    private UiCallback uiCallback;
+
+    /** 播放器需要界面配合的少数场景（目前只有「移动网络大文件确认」） */
+    public interface UiCallback {
+        /**
+         * 弹「移动网络下大文件需先下载」确认框。
+         *
+         * @return true = 已弹出；false = 当前没有可用界面（后台等），调用方自行降级
+         */
+        boolean confirmMeteredDownload(Item song, long bytes, Runnable onContinue, Runnable onCancel);
+    }
+
+    public void setUiCallback(UiCallback cb) {
+        this.uiCallback = cb;
+    }
+
     /** 预取的下一首（BASS 流句柄 + 曲目 id）：后台先缓冲好，切歌时直接接管 */
     private long bassNextStream;
     private String bassNextTrackId = "";
@@ -343,17 +404,41 @@ public class Player {
                         Item sc = current();
                         if (sc != null && bassRetryCount < 3) {
                             bassRetryCount++;
-                            int resumeAt = Math.max(0, positionMs);
-                            PlayLog.w(TAG, "BASS 断流，重连第 " + bassRetryCount + " 次 pos=" + resumeAt + " state=" + st);
-                            notifyError("网络中断，正在重连（第 " + bassRetryCount + "/3 次）…");
+                            final int resumeAt = Math.max(0, positionMs);
+                            final int attempt = bassRetryCount;
+                            final Item retrySong = sc;
+                            PlayLog.w(TAG, "BASS 断流，重连第 " + attempt + " 次 pos=" + resumeAt + " state=" + st);
                             restoreSeekMs = resumeAt;
-                            startWithBass(sc, library.streamUrl(sc.id));
+                            if (attempt == 1) {
+                                // 第一轮先换地址：切网（出门/回家）后旧地址多半不可达，原地重试只是白等。
+                                notifyError("网络中断，正在切换地址重连…");
+                                library.reconnectAlternate(new Library.Done<Boolean>() {
+                                    @Override
+                                    public void ok(Boolean switched) {
+                                        PlayLog.w(TAG, "断流重连：换地址"
+                                                + (switched != null && switched.booleanValue() ? "成功" : "无备选")
+                                                + " song=" + retrySong.id);
+                                        startWithBass(retrySong, urlFor(retrySong));
+                                    }
+
+                                    @Override
+                                    public void fail(String message) {
+                                        startWithBass(retrySong, urlFor(retrySong));
+                                    }
+                                });
+                            } else {
+                                notifyError("网络中断，正在重连（第 " + attempt + "/3 次）…");
+                                startWithBass(retrySong, urlFor(retrySong));
+                            }
                             return;
                         }
                         if (sc != null && bassRetryCount >= 3) {
-                            bassRetryCount = 4;          // 只提示一次
-                            notifyError("网络中断，重连 3 次仍未成功，已停止");
-                            PlayLog.w(TAG, "BASS 重连失败，放弃 song=" + sc.id);
+                            bassRetryCount = 4;          // 只兜底/提示一次
+                            // 流式重连失败 ≠ 这首不能放：很多网络只是持续抖动，整段下载（缓存）反而能成。
+                            PlayLog.w(TAG, "BASS 重连失败，改为整段下载兜底 song=" + sc.id);
+                            notifyError("网络不稳，正在整段下载后播放…");
+                            downloadThenPlay(sc, urlFor(sc));
+                            return;
                         }
                     }
                 } else {
@@ -391,7 +476,7 @@ public class Player {
                             if (sc != null && !bassTriedTrackId.equals(sc.id)) {
                                 bassTriedTrackId = sc.id;
                                 stalledTicks = 0;
-                                String su = library.streamUrl(sc.id);
+                                String su = urlFor(sc);
                                 PlayLog.w(TAG, "进度停滞，改用 BASS song=" + sc.id + " suffix=" + FormatSupport.suffixOf(sc));
                                 if (su != null && su.length() > 0) { startWithBass(sc, su); return; }
                             }
@@ -554,6 +639,27 @@ public class Player {
         return buffering;
     }
 
+    /**
+     * 是否是**直连流地址**的条目（互联网电台）：播放走 {@link Item#streamUrl}，
+     * 跳过 scrobble / 边播边存 / 预取这些「服务端歌曲」才有的逻辑。
+     */
+    private static boolean isDirect(Item it) {
+        return it != null && it.streamUrl != null && it.streamUrl.length() > 0;
+    }
+
+    /** 取某条目的流地址：直连流用自带地址，其余走服务端 stream 端点。 */
+    private String urlFor(Item it) {
+        if (it == null) return "";
+        return isDirect(it) ? it.streamUrl : library.streamUrl(it.id);
+    }
+
+    /** 播放上报：直连流（电台）没有服务端曲目 id，直接跳过。 */
+    private void scrobble(Item item, boolean submission) {
+        if (item == null || isDirect(item)) return;
+        if (item.id == null || item.id.length() == 0) return;
+        library.scrobble(item.id, submission);
+    }
+
     public int positionMs() {
         if (bassStream != 0) {
             double s = BassNative.nativePositionSec(bassStream);
@@ -675,7 +781,14 @@ public class Player {
      */
     private void ensureService() {
         try {
-            appCtx.startService(new android.content.Intent(appCtx, PlaybackService.class));
+            android.content.Intent i = new android.content.Intent(appCtx, PlaybackService.class);
+            // Android 8+ 必须用 startForegroundService；用 startService 在后台会被系统拒绝，
+            // 表现就是「切歌/自动续播时莫名其妙不播了」。
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                appCtx.startForegroundService(i);
+            } else {
+                appCtx.startService(i);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -683,6 +796,8 @@ public class Player {
     private void startCurrent(int seekMs) {
         Item cur = current();
         if (cur == null) return;
+        playbackEpoch++;
+        playbackSongId = cur.id == null ? "" : cur.id;
         // 本地要起播了 → 若正在 DLNA 推送，先把音箱那边停掉并清状态，否则两边同时出声。
         // （这里只负责「收掉推送」，不回调起播，避免和 handBackToPhone 互相递归。）
         com.lixscn.subsonicplayer.core.dlna.DlnaController dc =
@@ -706,7 +821,7 @@ public class Player {
         notifyTrack();
         notifyProgress();
 
-        String url = library.streamUrl(cur.id);
+        String url = isDirect(cur) ? cur.streamUrl : library.streamUrl(cur.id);
         if (url == null || url.length() == 0) {
             preparing = false;
             buffering = false;      // 必须一起清：否则界面永远停在「缓冲中…」（用户以为在加载，其实什么都没发生）
@@ -732,6 +847,11 @@ public class Player {
                 + " url=" + PlayLog.safeUrl(url));
         try {
             mp = new MediaPlayer();
+            // 系统解码器路径也持有 CPU 唤醒锁（BASS 路径由 acquireWake 负责），避免息屏后被休眠拖死。
+            try {
+                mp.setWakeMode(appCtx, android.os.PowerManager.PARTIAL_WAKE_LOCK);
+            } catch (Throwable ignored) {
+            }
             mp.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -779,7 +899,7 @@ public class Player {
                     notifyProgress();
                     // 上报「正在播放」
                     Item cur = current();
-                    if (cur != null) library.scrobble(cur.id, false);
+                    scrobble(cur, false);
                 }
             });
             mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
@@ -801,7 +921,7 @@ public class Player {
                     final Item cur = current();
                     if (cur != null && BassNative.available() && !bassTriedTrackId.equals(cur.id)) {
                         bassTriedTrackId = cur.id;
-                        String u = library.streamUrl(cur.id);
+                        String u = urlFor(cur);
                         if (u != null && u.length() > 0) {
                             PlayLog.w(TAG, "系统解码器失败，改用 BASS 重试 song=" + cur.id
                                     + " suffix=" + FormatSupport.suffixOf(cur)
@@ -856,6 +976,26 @@ public class Player {
     }
 
     /**
+     * BASS 的 URL 流（没开 BASS_STREAM_BLOCK）会把**整首文件缓存在 native 堆**里：
+     * 120MB 的 WAV / 200MB+ 的 DSD 会让 PSS 直接冲到几百 MB —— MIUI 的自动省电
+     * 专杀这种大内存后台进程（真机 exit-info：AutoPowerKill）。
+     * 超过这个大小就先下到磁盘（已有 4GB LRU 缓存）再本地播放，内存只剩解码缓冲。
+     */
+    private static final long LARGE_FILE_BYTES = 32L * 1024 * 1024;
+    /** 曲尾预取同样会再占一份完整文件的内存；超过这个大小不建预取流，改为后台下载 */
+    private static final long PRELOAD_STREAM_MAX_BYTES = 12L * 1024 * 1024;
+
+    /** 估算文件字节数：优先服务端 size，缺失时用「码率 × 时长」。 */
+    private long estimateBytes(Item song) {
+        if (song == null) return 0;
+        if (song.size > 0) return song.size;
+        if (song.bitrate > 0 && song.durationSec > 0) {
+            return (long) song.bitrate * 1000L / 8L * song.durationSec;
+        }
+        return 0;
+    }
+
+    /**
      * 用 BASS 播放当前曲目 —— 除 MP4/M4A 外所有格式的常规路径。
      *
      * <p>走这条路的理由：系统解码器解不了 DSD(.dsf)/APE/WavPack/高码率 WAV/FLAC，
@@ -883,7 +1023,7 @@ public class Player {
             library.reconnectAlternate(new Library.Done<Boolean>() {
                 @Override
                 public void ok(Boolean changed) {
-                    final String alt = library.streamUrl(song.id);
+                    final String alt = urlFor(song);
                     if (alt != null && alt.length() > 0 && !alt.equals(url)) {
                         PlayLog.w(TAG, "已换地址，重新建流 song=" + song.id + " url=" + PlayLog.safeUrl(alt));
                         startWithBass(song, alt, false);
@@ -919,6 +1059,33 @@ public class Player {
             bassCompletionHandled = false;
             bassPendingTrackId = "";
             startWithBassLocal(song, hit.getAbsolutePath());
+            return;
+        }
+        // ★ 大文件不能走 URL 流：BASS 会把整首缓存在 native 内存里（见 LARGE_FILE_BYTES 注释）。
+        //   改成「先下到磁盘，再用本地文件建流」——切歌/断网也稳，内存只剩解码缓冲。
+        if (!isDirect(song) && estimateBytes(song) >= LARGE_FILE_BYTES) {
+            long bytes = estimateBytes(song);
+            // 移动网络 + 超大文件：先确认，避免悄悄吃掉几十上百 MB
+            if (isMeteredNetwork() && bytes >= METERED_CONFIRM_BYTES
+                    && !song.id.equals(meteredConfirmedTrackId)) {
+                if (requestMeteredConfirm(song, url, bytes)) return;
+                // 没有可用界面（后台自动续播）：不自动下载，暂停等用户再点一次
+                meteredConfirmedTrackId = song.id;
+                preparing = false;
+                buffering = false;
+                notifyProgress();
+                notifyError("移动网络：这首歌约 " + (bytes / 1024 / 1024) + "MB，已暂停。再点播放继续");
+                return;
+            }
+            long mb = bytes / 1024 / 1024;
+            PlayLog.w(TAG, "大文件（约 " + mb + "MB）→ 先下载到本地再播 song=" + song.id);
+            main.removeCallbacks(ticker);
+            releasePlayer();
+            playing = false;
+            releaseBassStream();
+            bassStallTicks = 0;
+            bassCompletionHandled = false;
+            downloadThenPlay(song, url);
             return;
         }
         // 先把预取句柄取出来：这样后面的 releasePlayer() 不会把它一起释放掉
@@ -1070,6 +1237,14 @@ public class Player {
                     }
                     return;
                 }
+                // 网络类错误重试 3 次仍失败：再试一次「整段下载后本地播放」——
+                // 持续抖动的网络下，流式建不起来但完整 HTTP 下载经常能成。
+                if (isNetworkError(err)) {
+                    PlayLog.w(TAG, "BASS 网络错误重试 3 次仍未成功，整段下载兜底 song=" + song.id);
+                    notifyError("网络不稳，正在整段下载后播放…");
+                    downloadThenPlay(song, url);
+                    return;
+                }
                 // 只有「文件本身的问题」才自动跳过：
                 //   2 = FILEOPEN   服务器上没有这个文件（曲库记录与磁盘不一致）
                 //   41 = FILEFORM  格式不支持   44 = CODEC 解码不可用   47 = UNSTREAMABLE 不可流式
@@ -1116,7 +1291,7 @@ public class Player {
             } else {
                 main.removeCallbacks(ticker);
                 main.post(ticker);
-                library.scrobble(song.id, false);
+                scrobble(song, false);
                 cacheInBackground(song);   // 边播边存：下次重播零流量（受流量模式约束）
                 if (restoreSeekMs > 0) seekAfterStart(bassStream, restoreSeekMs);
             }
@@ -1187,6 +1362,7 @@ public class Player {
         Item cur = current();
         final Item next = peekNext();
         if (next == null || cur == null || next.id.equals(cur.id)) return;
+        if (isDirect(cur) || isDirect(next)) return;   // 电台直播流不预取下一首
         // 刚刚预取失败过（同一首、1 分钟内）就别再试：心跳每拍都会调到这里，
         // 没有这行就会在曲尾 15 秒里反复砸网络（每次 DNS+TCP+TLS），白耗射频。
         if (next.id.equals(prefetchFailedTrackId)
@@ -1204,6 +1380,14 @@ public class Player {
         // 流式预取只在曲尾 15 秒内开始（原先 40 秒）：越早开始，切歌/停止时浪费的流量越多
         if (durationMs <= 0 || positionMs < durationMs - 15000) return;
         if (FormatSupport.engineFor(next, true) != FormatSupport.Engine.BASS) return;
+        // ★ 大文件的 BASS 预取流会**再占一份完整文件的内存**（当前一首 + 预取一首 = 双倍），
+        //   120MB 的 WAV 就是 240MB —— 改成后台下载到磁盘，切歌时命中缓存本地秒开。
+        long nextBytes = estimateBytes(next);
+        if (nextBytes >= PRELOAD_STREAM_MAX_BYTES) {
+            PlayLog.i("大文件预取改为下载 song=" + next.id + " 约" + (nextBytes / 1024 / 1024) + "MB");
+            prefetchMp4(next);
+            return;
+        }
         final String url = library.streamUrl(next.id);
         if (url == null || url.length() == 0) return;
         final String suffix = FormatSupport.suffixOf(next);
@@ -1276,6 +1460,7 @@ public class Player {
     /** 只查缓存文件在不在（不做容量裁剪，可以放心在主线程调用） */
     private java.io.File cachedFileIfAny(Item song) {
         if (song == null || song.id == null) return null;
+        if (isDirect(song)) return null;        // 电台直播流不落缓存
         try {
             java.io.File dir = com.lixscn.subsonicplayer.core.MediaCache.dir(appCtx);
             String ext = FormatSupport.suffixOf(song);
@@ -1360,6 +1545,33 @@ public class Player {
         return Math.max(0, Math.min(100, p));
     }
 
+    /** 下载结束/失败后清掉进度（避免浮层停在 100% 或旧数据） */
+    private void clearDownloadProgress(String songId) {
+        if (songId != null && songId.equals(cacheSongId)) {
+            cacheSongId = "";
+            cacheDownloaded = 0;
+            cacheTotal = 0;
+            cacheBps = 0;
+        }
+    }
+
+    /** 前台下载结束后清掉「让位」标记（只清自己那一首，别误清新任务的） */
+    private void clearForegroundDownload(String songId) {
+        if (songId != null && songId.equals(foregroundDownloadId)) foregroundDownloadId = "";
+    }
+
+    /** 当前下载速度（字节/秒）；0 = 没在下载 */
+    public int cacheBps() {
+        return cacheBps;
+    }
+
+    /** 下载剩余秒数；-1 = 无法估算 */
+    public int downloadEtaSec() {
+        if (cacheTotal <= 0 || cacheBps <= 0) return -1;
+        long remain = Math.max(0, (long) cacheTotal - cacheDownloaded);
+        return (int) (remain / cacheBps);
+    }
+
     /**
      * 把**整个播放队列**缓存到本地（专家说的唯一真正的省电杠杆）。
      *
@@ -1386,6 +1598,7 @@ public class Player {
                 int done = 0, skipped = 0, failed = 0;
                 for (Item it : snapshot) {
                     if (it == null || it.id == null) continue;
+                    if (isDirect(it)) continue;      // 电台直播流不缓存
                     if (!mayUseDataForPrefetch()) {
                         PlayLog.w(TAG, "整队缓存中止：网络已切到计费网络（已下 " + done + " 首）");
                         break;
@@ -1415,6 +1628,7 @@ public class Player {
     }
     private void cacheInBackground(final Item song) {
         if (song == null || song.id == null) return;
+        if (isDirect(song)) return;                                  // 电台直播流不缓存
         if (!mayUseDataForPrefetch()) return;
         if (song.id.equals(prefetchingTrackId)) return;              // 已经在下载 / 已经下过
         java.io.File probe = cachedFileIfAny(song);
@@ -1432,13 +1646,14 @@ public class Player {
         cacheSongId = song.id;          // 进度条据此显示「正在缓存这首」的进度
         cacheDownloaded = 0;
         cacheTotal = 0;
+        final int epoch = playbackEpoch;
         PlayLog.i("边播边存发起 song=" + song.id);
         new Thread(new Runnable() {
             @Override
             public void run() {
                 java.io.File out = cacheFileFor(song);               // 含容量裁剪，放后台线程做
                 if (out == null || (out.exists() && out.length() > 20000)) return;
-                downloadToFile(url, out, "边播边存", song);
+                downloadToFile(url, out, "边播边存", song, epoch);
             }
         }).start();
     }
@@ -1471,7 +1686,7 @@ public class Player {
             public void run() {
                 Item c = current();
                 if (c == null || song.id == null || !song.id.equals(c.id)) return;
-                startWithBass(song, library.streamUrl(song.id));
+                startWithBass(song, urlFor(song));
             }
         }, 1200L * attempt);
     }
@@ -1496,7 +1711,42 @@ public class Player {
      *
      * @return 是否成功（文件 > 20KB 才算成功）
      */
+    /** 下载入口：同一目标文件串行化，避免前台点播与后台预取同时写一份 .part */
     private boolean downloadToFile(String url, java.io.File out, String tag, Item song) {
+        return downloadToFile(url, out, tag, song, -1);
+    }
+
+    /**
+     * @param epoch 后台任务发起时的 {@link #playbackEpoch}；&lt;0 表示不受切歌影响的显式任务
+     *              （前台下载自己会查切歌，「整队缓存」是用户明确要求的整队任务）。
+     */
+    private boolean downloadToFile(String url, java.io.File out, String tag, Item song, int epoch) {
+        synchronized (downloadLockFor(out.getAbsolutePath())) {
+            if (out.exists() && out.length() > 20000) return true;   // 等锁期间已下完
+            return downloadToFileInner(url, out, tag, song, epoch);
+        }
+    }
+
+    /** 后台下载是否已过期：这次起播被换掉了，且当前起播的不是同一首（同一首重新起播可以继续）。 */
+    private boolean backgroundDownloadStale(int epoch, Item song) {
+        if (epoch < 0 || epoch == playbackEpoch) return false;
+        String id = song == null ? null : song.id;
+        return id == null || !id.equals(playbackSongId);
+    }
+
+    /** 只清自己的在途标记，别把新任务的标记误清掉（多个旧后台线程可能先后收尾）。 */
+    private void clearPrefetching(Item song) {
+        if (song != null && song.id != null && song.id.equals(prefetchingTrackId)) {
+            prefetchingTrackId = "";
+        }
+    }
+
+    private boolean downloadToFileInner(String url, java.io.File out, String tag, Item song, int epoch) {
+        if (backgroundDownloadStale(epoch, song)) {
+            PlayLog.i(tag + "跳过过期后台下载 song=" + (song == null ? "?" : song.id));
+            clearPrefetching(song);
+            return false;
+        }
         String useUrl = url;
         for (int attempt = 1; attempt <= 2; attempt++) {
             if (attempt > 1 && song != null && song.id != null) {
@@ -1507,16 +1757,66 @@ public class Player {
                 }
             }
             long total = 0;
+            // 稳定 .part：断点续传靠它累计已下字节（并发由 downloadToFile 的锁保证）
             java.io.File tmp = new java.io.File(out.getAbsolutePath() + ".part");
+            // 校验信息（ETag/Last-Modified）：文件被服务器换过时 If-Range 会让服务端回 200，
+            // 我们据此从头下载，绝不会把旧文件的前半段和新文件拼在一起。
+            java.io.File meta = new java.io.File(out.getAbsolutePath() + ".part.meta");
+            java.io.FileOutputStream fos = null;
+            java.io.InputStream in = null;
             try {
+                long offset = tmp.exists() ? tmp.length() : 0;
+                String validator = readSmallText(meta);
+                if (offset > 0 && (validator == null || validator.length() == 0)) {
+                    // 没有校验信息不敢续传（可能拼到已变化的文件上）
+                    PlayLog.w(TAG, tag + "缺少断点校验信息，丢弃半截文件重下");
+                    tmp.delete();
+                    offset = 0;
+                }
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(useUrl).openConnection();
                 c.setConnectTimeout(8000);
                 c.setReadTimeout(30000);
                 c.setInstanceFollowRedirects(true);
-                java.io.InputStream in = c.getInputStream();
-                java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp);
-                final int contentLen = c.getContentLength();     // 进度条要用总长（未知则 0）
-                if (contentLen > 0) { cacheTotal = contentLen; cacheDownloaded = 0; }
+                if (offset > 0) {
+                    c.setRequestProperty("Range", "bytes=" + offset + "-");
+                    c.setRequestProperty("If-Range", validator);
+                }
+                int code = c.getResponseCode();
+                if (code == 416) {
+                    // 半截文件比服务端还长（服务器文件被换过）：丢掉重下
+                    PlayLog.w(TAG, tag + "断点无效（416），丢弃半截文件重下");
+                    tmp.delete();
+                    continue;
+                }
+                boolean resumed = (code == 206 && offset > 0);
+                if (offset > 0 && !resumed) {
+                    PlayLog.w(TAG, tag + "服务器未返回 206，从头下载");
+                    offset = 0;
+                }
+                if (!resumed) {
+                    // 记录这次响应的校验值，供下次断点续传时 If-Range 使用
+                    String v = c.getHeaderField("ETag");
+                    if (v == null || v.length() == 0) v = c.getHeaderField("Last-Modified");
+                    writeSmallText(meta, v == null ? "" : v);
+                }
+                long totalBytes;
+                if (resumed) {
+                    totalBytes = parseTotalFromContentRange(c.getHeaderField("Content-Range"));
+                    if (totalBytes <= 0) {
+                        int cl = c.getContentLength();
+                        if (cl > 0) totalBytes = offset + cl;
+                    }
+                } else {
+                    totalBytes = c.getContentLength();
+                }
+                total = offset;
+                if (totalBytes > 0) {
+                    cacheTotal = (int) Math.min((long) Integer.MAX_VALUE, totalBytes);
+                    cacheDownloaded = (int) Math.min(total, Integer.MAX_VALUE);
+                }
+                if (resumed) PlayLog.i(tag + "断点续传：从 " + (offset / 1024) + " KB 继续");
+                in = c.getInputStream();
+                fos = new java.io.FileOutputStream(tmp, resumed);
                 byte[] buf = new byte[32768];
                 int n;
                 long t0 = android.os.SystemClock.elapsedRealtime();
@@ -1524,13 +1824,47 @@ public class Player {
                 // 会把正在播放的流饿死 → 卡顿。前台下载（用户正等着听）不限速。
                 // 限速的目的只是「别和播放抢带宽」，不是「省流量」——射频耗电按**开机时间**算，
         // 所以慢速下载等于把射频窗口拉长（专家实测：80KB/s 时下载窗口 ≈ 播放时长）。160KB/s 为折中。
-        final long maxBps = "前台".equals(tag) ? 0L : 160L * 1024;
+        final boolean foreground = "前台".equals(tag);
+        final long maxBps = foreground ? 0L : 160L * 1024;
                 boolean aborted = false;
+                boolean abortedBySkip = false;
+                boolean trackChanged = false;
                 int tick = 0;
+                long lastNotify = 0;
                 while ((n = in.read(buf)) > 0) {
                     fos.write(buf, 0, n);
                     total += n;
                     cacheDownloaded = (int) Math.min(total, Integer.MAX_VALUE);   // 进度条实时值
+                    // 用户切到别的歌了：旧歌的「边播边存 / 预下载」立刻停，保留 .part 供以后续传。
+                    // 否则连跳几首会叠出 N 个后台下载线程，白耗流量电量，还把当前流挤卡。
+                    if (backgroundDownloadStale(epoch, song)) {
+                        aborted = true;
+                        abortedBySkip = true;
+                        break;
+                    }
+                    // 后台任务发现「用户正在前台等这首」→ 让位（保留 .part 给前台续传）
+                    if (!foreground && song != null && song.id.equals(foregroundDownloadId)) {
+                        PlayLog.i(tag + "让位给前台下载 song=" + song.id
+                                + "，已下 " + (total / 1024) + " KB");
+                        aborted = true;
+                        break;
+                    }
+                    // 前台下载（用户正等着听）：每 400ms 推一次进度，并把速度算给浮层
+                    if (foreground) {
+                        long nowN = android.os.SystemClock.elapsedRealtime();
+                        if (nowN - lastNotify >= 400) {
+                            lastNotify = nowN;
+                            cacheBps = (int) (total * 1000L / Math.max(1, nowN - t0));
+                            notifyProgress();
+                            // ★ 慢速网络下一首 200MB 的歌可能要下几分钟：用户切歌后必须立刻停，
+                            //   否则会继续抢带宽/流量，下一首反而卡。
+                            Item curNow = current();
+                            if (song != null && (curNow == null || !song.id.equals(curNow.id))) {
+                                trackChanged = true;
+                                break;
+                            }
+                        }
+                    }
                     // 省流模式：下载途中切到蜂窝（WiFi 出门/断开）不该继续把整首下完 ——
                     // 用户设置「省流（仅 WiFi）」就是这个意思，不查的话一出门就偷偷吃掉几十 MB。
                     // 每 ~1MB 查一次（计费判定要走 ConnectivityManager，别每 32KB 都问）。
@@ -1556,18 +1890,26 @@ public class Player {
                 }
                 fos.flush();
                 fos.close();
+                fos = null;
                 in.close();
+                in = null;
+                if (trackChanged) {
+                    PlayLog.w(TAG, "前台下载中止：用户已切歌 song=" + (song == null ? "?" : song.id)
+                            + "，已下 " + (total / 1024) + " KB（保留断点）");
+                    return false;
+                }
                 if (aborted) {
-                    PlayLog.w(TAG, tag + "下载中止：网络已切到蜂窝（省流模式）"
-                            + "，已下 " + (total / 1024) + " KB");
-                    tmp.delete();
-                    prefetchingTrackId = "";   // 失败/中止要清在途标记，否则这首以后永不预取
+                    PlayLog.w(TAG, tag + "下载中止"
+                            + (abortedBySkip ? "（用户已切歌）song=" + (song == null ? "?" : song.id) : "")
+                            + "，已下 " + (total / 1024) + " KB（保留断点）");
+                    if (!foreground) clearPrefetching(song);   // 只清自己的在途标记
                     return false;
                 }
                 long ms = Math.max(1, android.os.SystemClock.elapsedRealtime() - t0);
                 if (total > 20000) {
                     if (out.exists()) out.delete();
                     if (tmp.renameTo(out)) {
+                        meta.delete();   // 下完了，断点信息作废
                         PlayLog.i(tag + "下载完成 " + out.getName() + " " + (total / 1024) + " KB 耗时="
                                 + ms + "ms 均速=" + (total / ms) + " KB/s");
                         return true;
@@ -1576,16 +1918,96 @@ public class Player {
                 PlayLog.w(TAG, tag + "下载不完整，只有 " + total + " B（第 " + attempt + " 次）");
             } catch (Throwable e) {
                 PlayLog.w(TAG, tag + "下载失败（第 " + attempt + " 次）", e);
-            }
-            try {
-                tmp.delete();
-            } catch (Throwable ignored) {
+            } finally {
+                // 半截文件保留：下次重试/重播可续传（容量由 MediaCache.prune 按 LRU 回收）
+                if (fos != null) {
+                    try {
+                        fos.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (in != null) {
+                    try {
+                        in.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
             }
         }
         // ★ 重试用尽仍失败：清掉在途标记，否则这首以后既不再预取也不再「边播边存」
         //   （用户以为在缓存，其实早就静默停了；专家在代码里挖出来的）
-        prefetchingTrackId = "";
+        clearPrefetching(song);
         return false;
+    }
+
+    /** 同一目标文件的下载锁：前台点播与后台预取撞到同一首时不要各写一份 .part */
+    private static final java.util.HashMap<String, Object> downloadLocks =
+            new java.util.HashMap<String, Object>();
+
+    private static Object downloadLockFor(String path) {
+        synchronized (downloadLocks) {
+            Object lock = downloadLocks.get(path);
+            if (lock == null) {
+                lock = new Object();
+                downloadLocks.put(path, lock);
+            }
+            return lock;
+        }
+    }
+
+    /** 解析 {@code Content-Range: bytes 100-499/500} 里的总长度；失败返回 -1 */
+    private static long parseTotalFromContentRange(String v) {
+        if (v == null) return -1;
+        int slash = v.lastIndexOf('/');
+        if (slash < 0 || slash + 1 >= v.length()) return -1;
+        try {
+            return Long.parseLong(v.substring(slash + 1).trim());
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    /** 读断点校验值（ETag/Last-Modified），文件不存在/过大返回 null */
+    private static String readSmallText(java.io.File f) {
+        if (f == null || !f.isFile() || f.length() <= 0 || f.length() > 4096) return null;
+        java.io.FileInputStream fin = null;
+        try {
+            fin = new java.io.FileInputStream(f);
+            byte[] b = new byte[(int) f.length()];
+            int off = 0;
+            while (off < b.length) {
+                int r = fin.read(b, off, b.length - off);
+                if (r <= 0) break;
+                off += r;
+            }
+            return new String(b, 0, off, java.nio.charset.StandardCharsets.UTF_8).trim();
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (fin != null) {
+                try {
+                    fin.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static void writeSmallText(java.io.File f, String text) {
+        java.io.FileOutputStream out = null;
+        try {
+            out = new java.io.FileOutputStream(f, false);
+            out.write((text == null ? "" : text)
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Throwable ignored) {
+        } finally {
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
     }
 
     /**
@@ -1598,6 +2020,7 @@ public class Player {
      */
     private void prefetchMp4(final Item song) {
         if (song == null || song.id == null) return;
+        if (isDirect(song)) return;
         if (song.id.equals(prefetchingTrackId)) return;        // 已经下过/正在下
         final java.io.File out = cacheFileFor(song);
         if (out == null) return;
@@ -1605,15 +2028,57 @@ public class Player {
         final String url = library.streamUrl(song.id);
         if (url == null || url.length() == 0) return;
         prefetchingTrackId = song.id;
+        final int epoch = playbackEpoch;
         PlayLog.i("预下载发起 song=" + song.id + " suffix=" + FormatSupport.suffixOf(song));
         // ★ 用 try/finally 清标记：以前失败后 prefetchingTrackId 一直留着，
         //   等于「这首这辈子都不再预取/缓存」，用户以为在缓存其实早停了。
         new Thread(new Runnable() {
             @Override
             public void run() {
-                downloadToFile(url, out, "预", song);
+                downloadToFile(url, out, "预", song, epoch);
             }
         }).start();
+    }
+
+    /**
+     * 移动网络下大文件播放前确认。
+     *
+     * @return true = 已弹出确认框（用户点继续/取消后再动播放）；false = 没有可用界面
+     */
+    private boolean requestMeteredConfirm(final Item song, final String url, long bytes) {
+        if (song.id.equals(meteredPendingTrackId)) return true;   // 已经在等用户操作
+        UiCallback cb = uiCallback;
+        if (cb == null) return false;
+        meteredPendingTrackId = song.id;
+        preparing = false;
+        buffering = false;
+        notifyProgress();
+        PlayLog.w(TAG, "移动网络大文件等待确认 song=" + song.id
+                + " 约" + (bytes / 1024 / 1024) + "MB");
+        try {
+            boolean shown = cb.confirmMeteredDownload(song, bytes, new Runnable() {
+                @Override
+                public void run() {
+                    meteredPendingTrackId = "";
+                    meteredConfirmedTrackId = song.id;
+                    PlayLog.w(TAG, "用户确认移动网络下载 song=" + song.id);
+                    startWithBass(song, url, false);
+                }
+            }, new Runnable() {
+                @Override
+                public void run() {
+                    meteredPendingTrackId = "";
+                    PlayLog.w(TAG, "用户取消移动网络下载 song=" + song.id);
+                    notifyError("已取消：移动网络下未下载这首歌");
+                }
+            });
+            if (!shown) meteredPendingTrackId = "";
+            return shown;
+        } catch (Throwable t) {
+            meteredPendingTrackId = "";
+            PlayLog.w(TAG, "弹移动网络确认框失败", t);
+            return false;
+        }
     }
 
     /**
@@ -1635,8 +2100,14 @@ public class Player {
                 return;
             }
             buffering = true;
-            notifyError("此格式需先下载，正在下载…");
+            notifyError("正在下载到本机后播放…");
+            // 下载进度（缓冲浮层/进度条用）：cachePercent 依赖这三个字段
+            cacheSongId = song.id;
+            cacheDownloaded = 0;
+            cacheTotal = (int) Math.min((long) Integer.MAX_VALUE, estimateBytes(song));
             notifyProgress();
+            acquireDownloadWake();   // 慢速下载可能几分钟：息屏后不能被休眠打断
+            foregroundDownloadId = song.id;   // 后台预取看到这个就让位
             final int gen = bassGen;   // 下载期间用户可能已经切歌：对不上就丢弃，别抢播
             new Thread(new Runnable() {
                 @Override
@@ -1649,11 +2120,20 @@ public class Player {
                             if (okf) {
                                 if (gen != bassGen) {
                                     PlayLog.w(TAG, "丢弃过期下载（期间已切歌）song=" + song.id);
+                                    clearDownloadProgress(song.id);
+                                    clearForegroundDownload(song.id);
+                                    releaseDownloadWake();
                                     return;
                                 }
                                 PlayLog.w(TAG, "下载完成 " + (tot / 1024) + " KB → 本地播放 song=" + song.id);
+                                clearDownloadProgress(song.id);
+                                clearForegroundDownload(song.id);
+                                releaseDownloadWake();
                                 startWithBassLocal(song, out.getAbsolutePath());
                             } else {
+                                clearDownloadProgress(song.id);
+                                clearForegroundDownload(song.id);
+                                releaseDownloadWake();
                                 buffering = false;
                                 notifyError("下载失败，无法播放此曲");
                                 notifyProgress();
@@ -1723,10 +2203,12 @@ public class Player {
             playing = ok && playWhenReady;
             if (playing) acquireWake();
             buffering = false;
+            PlayLog.w(TAG, "BASS 本地播放 song=" + song.id + " suffix=" + suffix + " ok=" + ok
+                    + " dur=" + BassNative.nativeDurationSec(bassStream));
             if (playing) {
                 main.removeCallbacks(ticker);
                 main.post(ticker);
-                library.scrobble(song.id, false);
+                scrobble(song, false);
             }
             notifyProgress();
         } catch (Throwable e) {
@@ -1835,7 +2317,7 @@ public class Player {
             main.removeCallbacks(ticker);
             main.post(ticker);
             Item c = current();
-            if (c != null) library.scrobble(c.id, false);
+            scrobble(c, false);
         } catch (Exception e) {
             // 播放器状态异常，重建
             startCurrent(positionMs);
@@ -2018,7 +2500,7 @@ public class Player {
     private void onTrackFinished() {
         consecutivePlayFailures = 0;   // 正常播完一首 → 失败计数清零
         Item cur = current();
-        if (cur != null) library.scrobble(cur.id, true);
+        scrobble(cur, true);
         PlayLog.w(TAG, "曲目播完 song=" + (cur == null ? "?" : cur.id)
                 + " mode=" + mode + " index=" + index + "/" + queue.size());
         positionMs = durationMs;
@@ -2085,7 +2567,7 @@ public class Player {
         // 播放超过一半或 4 分钟即上报一次
         if (positionMs > durationMs / 2 || positionMs > 4 * 60 * 1000) {
             scrobbledCurrent = true;
-            library.scrobble(cur.id, true);
+            scrobble(cur, true);
         }
     }
 
@@ -2114,6 +2596,9 @@ public class Player {
                 s.put("contentType", it.contentType);
                 s.put("bitrate", it.bitrate);
                 s.put("starred", it.starred);
+                // 直连流（电台）的地址也要存：否则恢复队列后这首放不出来
+                s.put("streamUrl", it.streamUrl);
+                s.put("homepageUrl", it.homepageUrl);
                 q.put(s);
             }
             o.put("queue", q);
@@ -2183,9 +2668,20 @@ public class Player {
         }
     }
 
+    /**
+     * 是否已经有「用户刚发起、正在起播」的播放。
+     *
+     * <p>用途：PlaybackService 可能比播放请求晚创建（点歌时 startForegroundService 才拉起服务）。
+     * 此时 onCreate 里再去恢复旧队列/自动续播，会把刚点的新歌顶掉 —— 用户看到的就是
+     * 「点了 A，结果放回上次那首」。有活动播放时跳过恢复。
+     */
+    public boolean hasActivePlayback() {
+        return current() != null && (playing || preparing || buffering
+                || playWhenReady || bassStream != 0 || mp != null);
+    }
+
     /** 用户主动收场（划掉任务 / 通知栏停止）：不要自动续播 */
-    public void markUserStopped() {
-        PlayLog.w(TAG, "标记用户主动收场（清掉自动续播标志）");
+    public void markUserStopped() {        PlayLog.w(TAG, "标记用户主动收场（清掉自动续播标志）");
         // 同样要同步落盘：不然「划掉任务后又被系统拉起」时可能还是旧值 → 自动响了
         sp.edit().putBoolean("autoResumeOk", false).commit();
     }
@@ -2215,6 +2711,9 @@ public class Player {
                 it.contentType = s.optString("contentType", "");
                 it.bitrate = s.optInt("bitrate", 0);
                 it.starred = s.optBoolean("starred", false);
+                it.streamUrl = s.optString("streamUrl", "");
+                it.homepageUrl = s.optString("homepageUrl", "");
+                if (it.streamUrl.length() > 0) it.kind = Item.RADIO;   // 直连流恢复成电台类型
                 StringBuilder sb = new StringBuilder();
                 if (it.artist.length() > 0) sb.append(it.artist);
                 if (it.album.length() > 0) {

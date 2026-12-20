@@ -98,7 +98,10 @@
                     </div>
                 </div>
                 <div class="page" id="pagePlaylists" style="display:none">
-                    <div class="section-title">歌单</div>
+                    <div class="section-title-row">
+                        <div class="section-title">歌单</div>
+                        <button class="toolbar-btn" id="newPlaylistBtn"><svg class="ic" width="14" height="14"><use href="#i-plus"/></svg><span>新建歌单</span></button>
+                    </div>
                     <div class="album-grid" id="playlistsGrid"></div>
                 </div>
                 <div class="page" id="pagePlaylistDetail" style="display:none">
@@ -121,6 +124,10 @@
                 <div class="page" id="pageArtists" style="display:none">
                     <div class="page-with-alpha">
                         <div class="section-title">艺术家</div>
+                        <div class="artist-filters">
+                            <div class="filter-row"><span class="filter-label">语种</span><div class="filter-chips" id="artistLangFilters"></div></div>
+                            <div class="filter-row"><span class="filter-label">类型</span><div class="filter-chips" id="artistKindFilters"></div></div>
+                        </div>
                         <div class="artist-grid" id="artistsGrid"></div>
                         <div class="alpha-nav" id="artistAlpha"></div>
                     </div>
@@ -145,6 +152,17 @@
                 <div class="page" id="pageNowPlaying" style="display:none">
                     <div class="section-title">正在播放</div>
                     <div class="np-full" id="npFullBody"></div>
+                </div>
+                <div class="page" id="pageOnline" style="display:none">
+                    <div class="section-title">其他客户端正在播放</div>
+                    <div class="song-list" id="onlineList"></div>
+                </div>
+                <div class="page" id="pageRadio" style="display:none">
+                    <div class="section-title-row">
+                        <div class="section-title">电台</div>
+                        <button class="toolbar-btn" id="newRadioBtn"><svg class="ic" width="14" height="14"><use href="#i-plus"/></svg><span>添加电台</span></button>
+                    </div>
+                    <div class="radio-list" id="radioList"></div>
                 </div>
                 <div class="page" id="pagePlaceholder" style="display:none">
                     <div class="placeholder" id="placeholderText">请选择功能</div>
@@ -188,6 +206,17 @@
                     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.5-9.41A9.03 9.03 0 0 0 12 3z"/></symbol>
                     <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18 2 2 0 0 0 2-2c0-.53-.21-1.01-.55-1.36-.33-.34-.54-.82-.54-1.35A2 2 0 0 1 14.9 14H16a5 5 0 0 0 5-5c0-3.31-4.03-6-9-6zM6.5 12A1.5 1.5 0 1 1 8 10.5 1.5 1.5 0 0 1 6.5 12zm3-4A1.5 1.5 0 1 1 11 6.5 1.5 1.5 0 0 1 9.5 8zm5 0A1.5 1.5 0 1 1 16 6.5 1.5 1.5 0 0 1 14.5 8zm3 4A1.5 1.5 0 1 1 19 10.5 1.5 1.5 0 0 1 17.5 12z"/></symbol>
                     <symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0V3a1 1 0 0 1 1-1zm0 16a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1zM3 11h2a1 1 0 0 1 0 2H3a1 1 0 0 1 0-2zm16 0h2a1 1 0 0 1 0 2h-2a1 1 0 0 1 0-2zM5.64 6.05l1.41 1.41a1 1 0 0 1-1.41 1.41L4.22 7.46a1 1 0 0 1 1.41-1.41zm12.72 12.72l1.41 1.41a1 1 0 0 1-1.41 1.41l-1.42-1.41a1 1 0 0 1 1.42-1.41zM18.36 6.05a1 1 0 0 1 1.41 1.41l-1.41 1.41a1 1 0 1 1-1.41-1.41l1.41-1.41zM5.64 17.95l1.41-1.41a1 1 0 0 1 1.41 1.41l-1.41 1.41a1 1 0 0 1-1.41-1.41z"/></symbol>
+                    <symbol id="i-radio" viewBox="0 0 24 24"><path d="M3 6v14a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V6H3zm14 10a3 3 0 1 1 0-6 3 3 0 0 1 0 6zM3 4l14-2 .3 2L3 4z"/></symbol>
+                    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v10.5l3.5-3.5 1.4 1.4L12 16.4 7.1 11.4 8.5 10 12 13.5V3zM5 19h14v2H5z"/></symbol>
+                    <symbol id="i-share" viewBox="0 0 24 24"><path d="M18 16a3 3 0 0 0-2 .8l-6.9-4a3.1 3.1 0 0 0 0-1.6l6.9-4A3 3 0 1 0 15 4.5c0 .2 0 .4.05.6l-7 4.05a3 3 0 1 0 0 5.7l7 4.05c-.03.2-.05.4-.05.6a3 3 0 1 0 3-3z"/></symbol>
+                    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 17.27l5.18 3.13-1.37-5.89 4.57-3.96-6.02-.52L12 4.5 9.64 10.03l-6.02.52 4.57 3.96-1.37 5.89z"/></symbol>
+                    <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol>
+                    <symbol id="i-cloud-up" viewBox="0 0 24 24"><path d="M12 4l4 4h-3v5h-2V8H8l4-4zM6 18h12v2H6z" opacity="0.001"/><path d="M19 18H6a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 16.9 9.2 3.5 3.5 0 0 1 19 18zm-7-9v5h2V9h2.5L12 4.5 7.5 9H10z"/></symbol>
+                    <symbol id="i-cloud-down" viewBox="0 0 24 24"><path d="M19 18H6a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 16.9 9.2 3.5 3.5 0 0 1 19 18zm-7-8.5V14H9.5L12 18.5 14.5 14H12V9.5z"/></symbol>
+                    <symbol id="i-rightarrow" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6z"/></symbol>
+                    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></symbol>
+                    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></symbol>
+                    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></symbol>
                 </defs>
             </svg>
 
@@ -243,7 +272,11 @@
     <div class="queue-panel" id="queuePanel" style="right:-340px">
         <div class="queue-header">
             <h3>播放队列</h3>
-            <button class="modal-close" id="queueClose">✕</button>
+            <div class="queue-header-actions">
+                <button class="icon-mini" id="queueCloudSave" title="保存队列到服务器"><svg class="ic" width="15" height="15"><use href="#i-cloud-up"/></svg></button>
+                <button class="icon-mini" id="queueCloudLoad" title="从服务器恢复队列"><svg class="ic" width="15" height="15"><use href="#i-cloud-down"/></svg></button>
+                <button class="modal-close" id="queueClose">✕</button>
+            </div>
         </div>
         <div class="queue-body" id="queueBody"></div>
     </div>
@@ -310,11 +343,98 @@
                         <input type="checkbox" id="volNormToggle">
                         <span>音量平均（自动拉平每首歌的音量）</span>
                     </label>
+                    <p class="theme-label" style="margin-top:12px">ReplayGain（音频响度均衡）</p>
+                    <select id="replayGainSelect" class="svc-input">
+                        <option value="Off">关闭</option>
+                        <option value="Track">按曲目</option>
+                        <option value="Album">按专辑</option>
+                    </select>
+                    <p class="theme-desc">服务器提供 ReplayGain 标签时，按曲目/专辑增益自动调整音量，避免忽大忽小。</p>
+                </div>
+                <div class="settings-section">
+                    <h4>全局快捷键（Windows）</h4>
+                    <p class="theme-desc">点输入框后按下组合键（需含 Ctrl / Alt / Shift / Win）；Esc 清空。</p>
+                    <div class="hotkey-row"><span>播放 / 暂停</span><input id="hkPlayPause" class="svc-input hk-input" readonly></div>
+                    <div class="hotkey-row"><span>下一首</span><input id="hkNext" class="svc-input hk-input" readonly></div>
+                    <div class="hotkey-row"><span>上一首</span><input id="hkPrevious" class="svc-input hk-input" readonly></div>
+                    <button class="btn-ghost" id="hkReset" style="margin-top:6px">恢复默认</button>
                 </div>
                 <div class="settings-version">版本 v<span id="appVersion">--</span></div>
             </div>
         </div>
     </div>
+    <!-- 歌曲右键菜单 -->
+    <div class="ctx-menu" id="ctxMenu" style="display:none"></div>
+
+    <!-- 通用文本输入弹窗（新建/重命名歌单等） -->
+    <div class="modal-mask" id="promptModal" style="display:none">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h3 id="promptTitle">输入</h3>
+                <button class="modal-close" id="promptClose">✕</button>
+            </div>
+            <div class="modal-body">
+                <input id="promptInput" class="svc-input" type="text">
+                <div class="svc-actions">
+                    <button class="btn-primary" id="promptOk">确定</button>
+                    <button class="btn-ghost" id="promptCancel">取消</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 电台 添加/编辑 弹窗 -->
+    <div class="modal-mask" id="radioModal" style="display:none">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h3 id="radioModalTitle">添加电台</h3>
+                <button class="modal-close" id="radioClose">✕</button>
+            </div>
+            <div class="modal-body">
+                <input id="radioName" class="svc-input" placeholder="电台名称">
+                <input id="radioUrl" class="svc-input" placeholder="流地址 http(s)://...">
+                <input id="radioHome" class="svc-input" placeholder="主页地址（可选）">
+                <div class="svc-actions">
+                    <button class="btn-primary" id="radioSave">保存</button>
+                    <button class="btn-ghost" id="radioCancel">取消</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 歌手分类（本地标注） -->
+    <div class="modal-mask" id="artistClassModal" style="display:none">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h3 id="artistClassTitle">歌手分类</h3>
+                <button class="modal-close" id="artistClassClose">✕</button>
+            </div>
+            <div class="modal-body">
+                <p class="theme-label">语种</p>
+                <select id="artistLangSelect" class="svc-input">
+                    <option value="">自动识别</option>
+                    <option value="chinese">华语</option>
+                    <option value="western">欧美</option>
+                    <option value="japanese">日本</option>
+                    <option value="korean">韩国</option>
+                    <option value="other">其他</option>
+                </select>
+                <p class="theme-label">类型</p>
+                <select id="artistKindSelect" class="svc-input">
+                    <option value="">自动识别</option>
+                    <option value="male">男</option>
+                    <option value="female">女</option>
+                    <option value="group">组合</option>
+                    <option value="unknown">未知</option>
+                </select>
+                <div class="svc-actions">
+                    <button class="btn-primary" id="artistClassSave">保存</button>
+                    <button class="btn-ghost" id="artistClassCancel">取消</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="app://ui/app.js"></script>
 </body>
 </html>

@@ -17,6 +17,13 @@ public class Song
     public string ContentType { get; set; } = "";
     public string Genre { get; set; } = "";
 
+    /// <summary>用户评分（0 = 未评分，1–5 星；OpenSubsonic setRating / 响应里的 rating）。</summary>
+    public int Rating { get; set; }
+
+    /// <summary>直连流地址（互联网电台等非服务端曲目；非空时直接用它建流，忽略服务端 stream 端点）。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DirectUrl { get; set; } = "";
+
     /// <summary>ReplayGain 曲目增益（dB；double.NaN 表示服务端未提供）。</summary>
     public double ReplayGainTrackGain { get; set; } = double.NaN;
 

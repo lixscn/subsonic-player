@@ -10,9 +10,9 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
+import com.lixscn.subsonicplayer.MainActivity;
 import com.lixscn.subsonicplayer.core.Item;
 import com.lixscn.subsonicplayer.core.Library;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -55,6 +55,11 @@ public class ItemListPage extends Page {
         /** chip 点击回调：由调用方负责换 loader 并调 reload() */
         public ChipListener chipListener;
         public ItemAdapter.Listener listener;
+        /**
+         * 本页是歌曲列表：顶部显示「全部加入歌单 / 全部加入队列」，并支持长按进入多选。
+         * 收藏页这种多类型 chip 的页面也可以打开 —— 没有歌曲时会自动隐藏操作条。
+         */
+        public boolean songActions;
     }
 
     public interface ChipListener {
@@ -71,6 +76,46 @@ public class ItemListPage extends Page {
     protected LinearLayout footer;
     protected TextView footerText;
     protected TextView overlay;
+    /** 顶部「全部加入歌单/队列」操作条（仅歌曲列表） */
+    private LinearLayout actionsBar;
+
+    /** 多选态的动作回调：操作的是适配器里当前勾中的歌曲 */
+    private final MainActivity.SelectionActions selectionActions =
+            new MainActivity.SelectionActions() {
+                @Override
+                public void onSelectionAddToPlaylist() {
+                    if (adapter == null) return;
+                    final List<Item> sel = adapter.selectedItems();
+                    if (sel.isEmpty()) {
+                        act.toast("先点选歌曲");
+                        return;
+                    }
+                    Menus.addToPlaylist(act, sel, new Runnable() {
+                        @Override
+                        public void run() {
+                            exitSelection();
+                        }
+                    });
+                }
+
+                @Override
+                public void onSelectionAddToQueue() {
+                    if (adapter == null) return;
+                    List<Item> sel = adapter.selectedItems();
+                    if (sel.isEmpty()) {
+                        act.toast("先点选歌曲");
+                        return;
+                    }
+                    player.append(sel);
+                    act.toast("已加入播放队列 " + sel.size() + " 首");
+                    exitSelection();
+                }
+
+                @Override
+                public void onSelectionCancel() {
+                    exitSelection();
+                }
+            };
 
     private int page;
     private boolean loading;
@@ -114,6 +159,33 @@ public class ItemListPage extends Page {
             renderChips();
         }
 
+        if (config.songActions) {
+            actionsBar = ListActions.build(act, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    List<Item> songs = songsInList();
+                    if (songs.isEmpty()) {
+                        act.toast("这个列表里还没有歌曲");
+                        return;
+                    }
+                    Menus.addToPlaylist(act, songs);
+                }
+            }, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    List<Item> songs = songsInList();
+                    if (songs.isEmpty()) {
+                        act.toast("这个列表里还没有歌曲");
+                        return;
+                    }
+                    player.append(songs);
+                    act.toast("已加入播放队列 " + songs.size() + " 首");
+                }
+            });
+            actionsBar.setVisibility(View.GONE);
+            rootView.addView(actionsBar, Ui.lpMatchWrap());
+        }
+
         listHolder = new FrameLayout(act);
         rootView.addView(listHolder, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -144,14 +216,46 @@ public class ItemListPage extends Page {
         }
         // 去掉系统默认的点击高亮（蓝色块），点击反馈交给行内的 ripple
         listView.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        final ItemAdapter.Listener inner = config.listener;
         adapter = new ItemAdapter(act, items, config.grid ? ItemAdapter.MODE_GRID : ItemAdapter.MODE_LIST,
-                config.columns, config.listener);
+                config.columns, new ItemAdapter.Listener() {
+                    @Override
+                    public void onItemClick(Item item, int position) {
+                        if (inner != null) inner.onItemClick(item, position);
+                    }
+
+                    @Override
+                    public void onItemMore(Item item, int position, View anchor) {
+                        if (inner != null) inner.onItemMore(item, position, anchor);
+                    }
+
+                    @Override
+                    public boolean onItemLongPress(Item item, int position) {
+                        if (!config.songActions || item == null || item.kind != Item.SONG) {
+                            return inner != null && inner.onItemLongPress(item, position);
+                        }
+                        enterSelection(item);
+                        return true;
+                    }
+
+                    @Override
+                    public void onSelectionChanged(int count) {
+                        if (count <= 0) act.hideSelectionBar();
+                        else act.showSelectionBar(count, selectionActions);
+                    }
+                });
         listView.setAdapter(adapter);
         // 自动切歌时也要刷新「正在播放」高亮（行高亮只在 getView 里算，没人通知就一直是旧的）
         watchPlaying(new Runnable() {
             @Override
             public void run() {
-                if (adapter != null) adapter.notifyDataSetChanged();
+                if (adapter == null) return;
+                adapter.notifyDataSetChanged();
+                // 「播放到哪首，列表就滚到哪首」
+                if (isShown() && !adapter.isSelectionMode()) {
+                    resetFollowPlaying();
+                    followPlaying(listView, items, 0, true);
+                }
             }
         });
 
@@ -185,6 +289,9 @@ public class ItemListPage extends Page {
         listView.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override
             public void onScrollStateChanged(AbsListView view, int scrollState) {
+                if (scrollState == AbsListView.OnScrollListener.SCROLL_STATE_TOUCH_SCROLL) {
+                    markUserScrolled();
+                }
             }
 
             @Override
@@ -224,11 +331,14 @@ public class ItemListPage extends Page {
     /** 重新从第一页加载 */
     public void reload() {
         if (!alive()) return;
+        exitSelection();
+        resetFollowPlaying();
         page = 0;
         noMore = false;
         error = null;
         items.clear();
         adapter.notifyDataSetChanged();
+        updateActionsBar();
         showState(null);
         loadNext();
     }
@@ -255,6 +365,9 @@ public class ItemListPage extends Page {
                     if (value.size() < config.pageSize) noMore = true;
                     page = requestPage + 1;
                     adapter.notifyDataSetChanged();
+                    updateActionsBar();
+                    // 分页加载完成后：如果正在播放的歌在这一批里，滚过去
+                    if (isShown()) followPlaying(listView, items, 0, false);
                     showState(null);
                 }
                 updateFooter();
@@ -329,6 +442,34 @@ public class ItemListPage extends Page {
         return items;
     }
 
+    // ---------------- 批量操作 / 多选 ----------------
+
+    /** 当前列表里已加载的歌曲（分页加载到哪就算到哪） */
+    private List<Item> songsInList() {
+        return Menus.songsOnly(items);
+    }
+
+    private void updateActionsBar() {
+        if (actionsBar == null) return;
+        actionsBar.setVisibility(songsInList().isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void enterSelection(Item first) {
+        if (adapter == null) return;
+        adapter.setSelectionMode(true);
+        adapter.toggleSelection(first);
+        adapter.notifyDataSetChanged();
+        act.showSelectionBar(adapter.selectedCount(), selectionActions);
+    }
+
+    private void exitSelection() {
+        if (adapter != null) {
+            adapter.setSelectionMode(false);
+            adapter.notifyDataSetChanged();
+        }
+        act.hideSelectionBar();
+    }
+
     /** 主题切换后重建（保留已加载数据） */
     @Override
     public void rebuild() {
@@ -341,8 +482,17 @@ public class ItemListPage extends Page {
     }
 
     @Override
+    public void onResume() {
+        if (adapter != null && !adapter.isSelectionMode()) {
+            resetFollowPlaying();
+            followPlaying(listView, items, 0, true);
+        }
+    }
+
+    @Override
     public void onDestroy() {
         destroyed = true;
+        if (adapter != null && adapter.isSelectionMode()) act.hideSelectionBar();
         unwatchPlaying();
         adapter = null;
     }

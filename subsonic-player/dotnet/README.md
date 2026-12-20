@@ -142,7 +142,15 @@ dotnet publish subsonic-player/SubsonicPlayer.csproj -c Release -r win-x64 --sel
 
 ## 服务器连接配置
 
-服务器地址、用户名、密码**不硬编码**，也不提交到仓库。首次启动后，在「设置 → 音乐服务」页填写即可，配置持久化到本机数据目录（`%APPDATA%\subsonic-player\settings.json`，已被 `.gitignore` 忽略）。
+服务器地址、用户名、密码**不硬编码**，也不提交到仓库。首次启动后，在「设置 → 音乐服务」页填写即可。
+
+配置默认持久化到本机数据目录 `%APPDATA%\subsonic-player\settings.json`（已被 `.gitignore` 忽略）。
+
+**绿色版（便携）**：exe 同目录只要存在 `portable.flag` 或 `data\` 子目录，数据目录就改为 `<exe 同目录>\data\`
+（配置 / 凭据 / 曲库 / 缓存 / 日志都在这一处）——复制整个文件夹即可换机，服务器配置随包走。
+`publish-singlefile.ps1 -Portable` 会在发布时生成 `data\` + `portable.flag`；重新打包会**保留**已有 `data\`（不清空）。
+公开下载 zip 由 `publish-singlefile.ps1 -TargetDir dist\...`（不带 `-Portable`）产出，仍用 `%APPDATA%`；
+`website/tools/zip-win-release.ps1` 也会跳过 `data\` 与 `portable.flag`，避免把凭据打进下载包。
 
 认证方式：
 - Subsonic / Gonic：`p` 参数（明文密码）

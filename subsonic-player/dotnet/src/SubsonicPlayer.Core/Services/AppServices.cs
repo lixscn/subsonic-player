@@ -36,9 +36,8 @@ public static class AppServices
 
     public static void Initialize()
     {
-        DataDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "subsonic-player");
+        // 绿色版（exe 同目录有 portable.flag / data\）时数据放包内，配置随包走；否则 %APPDATA%。
+        DataDirectory = AppPaths.DataDirectory;
         Directory.CreateDirectory(DataDirectory);
 
         Settings = new SettingsService(DataDirectory);

@@ -28,4 +28,7 @@ public sealed class TtlCache<TKey, TValue> where TKey : notnull
 
     public void Set(TKey key, TValue value)
         => _map[key] = (value, DateTime.UtcNow + _ttl);
+
+    /// <summary>清空全部缓存（列表发生增删改后调用，强制下次重新拉取）。</summary>
+    public void Clear() => _map.Clear();
 }

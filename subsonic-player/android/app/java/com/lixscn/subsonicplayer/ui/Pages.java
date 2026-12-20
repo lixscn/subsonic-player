@@ -115,29 +115,7 @@ public final class Pages {
 
     /** 歌单 */
     public static Page playlists(final MainActivity act) {
-        final ItemListPage.Config cfg = new ItemListPage.Config();
-        cfg.title = "歌单";
-        cfg.emptyText = "还没有歌单";
-        cfg.emptyHint = "在歌曲的「⋮」里可以添加到歌单";
-        final ItemListPage page = new ItemListPage(cfg);
-        cfg.loader = new ItemListPage.Loader() {
-            @Override
-            public void load(int p, int size, Library.Done<List<Item>> done) {
-                act.library().playlists(done);
-            }
-        };
-        cfg.listener = new ItemAdapter.Listener() {
-            @Override
-            public void onItemClick(Item item, int position) {
-                act.openPlaylist(item.id, item.title);
-            }
-
-            @Override
-            public void onItemMore(Item item, int position, View anchor) {
-                Menus.playlist(act, item);
-            }
-        };
-        return page;
+        return new com.lixscn.subsonicplayer.ui.pages.PlaylistsPage();
     }
 
     /** 风格 */
@@ -172,6 +150,7 @@ public final class Pages {
         cfg.title = genre;
         cfg.pageSize = 50;
         cfg.emptyText = "该风格下没有歌曲";
+        cfg.songActions = true;
         final ItemListPage page = new ItemListPage(cfg);
         cfg.loader = new ItemListPage.Loader() {
             @Override
@@ -189,6 +168,7 @@ public final class Pages {
         cfg.title = "收藏";
         cfg.emptyText = "还没有收藏";
         cfg.emptyHint = "点歌曲行尾的「⋮」可以收藏";
+        cfg.songActions = true;
         cfg.chips = new ArrayList<ItemListPage.Chip>();
         cfg.chips.add(new ItemListPage.Chip("歌曲", "songs"));
         cfg.chips.add(new ItemListPage.Chip("专辑", "albums"));
@@ -221,7 +201,7 @@ public final class Pages {
             public void onItemMore(Item item, int position, View anchor) {
                 if (item.kind == Item.ARTIST) Menus.artist(act, item);
                 else if (item.kind == Item.ALBUM) Menus.album(act, item);
-                else Menus.song(act, item);
+                else Menus.song(act, item, page.items(), page.config().title);
             }
         };
         return page;
@@ -233,6 +213,7 @@ public final class Pages {
         cfg.title = "最近播放";
         cfg.pageSize = 200;
         cfg.emptyText = "还没有播放记录";
+        cfg.songActions = true;
         final ItemListPage page = new ItemListPage(cfg);
         cfg.loader = new ItemListPage.Loader() {
             @Override
@@ -254,6 +235,7 @@ public final class Pages {
         cfg.title = "书签 / 续播";
         cfg.pageSize = 200;
         cfg.emptyText = "还没有书签";
+        cfg.songActions = true;
         cfg.emptyHint = "播放时在歌曲「⋮」里选择「保存为续播书签」";
         final ItemListPage page = new ItemListPage(cfg);
         cfg.loader = new ItemListPage.Loader() {
@@ -299,7 +281,7 @@ public final class Pages {
 
             @Override
             public void onItemMore(Item item, int position, View anchor) {
-                Menus.song(act, item);
+                Menus.song(act, item, page.items(), page.config().title);
             }
         };
         return page;
@@ -328,6 +310,16 @@ public final class Pages {
         return new com.lixscn.subsonicplayer.ui.pages.NowPlayingPage();
     }
 
+    /** 互联网电台（列表 + 直连流播放 + 增删改） */
+    public static Page radio(MainActivity act) {
+        return new com.lixscn.subsonicplayer.ui.pages.RadioPage();
+    }
+
+    /** 在线：其他客户端正在播放 */
+    public static Page online(MainActivity act) {
+        return new com.lixscn.subsonicplayer.ui.pages.OnlinePage();
+    }
+
     /** 全屏播放队列（当前正在播放的歌单） */
     public static Page queue(MainActivity act) {
         return new com.lixscn.subsonicplayer.ui.pages.QueuePage();
@@ -349,7 +341,7 @@ public final class Pages {
 
             @Override
             public void onItemMore(Item item, int position, View anchor) {
-                Menus.song(act, item);
+                Menus.song(act, item, page.items(), page.config().title);
             }
         };
     }

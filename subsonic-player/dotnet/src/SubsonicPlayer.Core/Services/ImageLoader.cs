@@ -16,8 +16,7 @@ public static class ImageLoader
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
     private static readonly ConcurrentDictionary<string, byte[]> Cache = new();
 
-    private static string CacheDir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "subsonic-player", "cover-cache");
+    private static string CacheDir => Path.Combine(AppPaths.DataDirectory, "cover-cache");
 
     public static async Task<byte[]?> LoadAsync(string? url)
     {

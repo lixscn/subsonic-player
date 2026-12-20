@@ -772,6 +772,127 @@ public class SubsonicClient
     public string GetDownloadUrl(string songId)
         => BuildUrl(_server, "download", new Dictionary<string, string> { ["id"] = songId });
 
+    // ============ 艺术家简介 / 热门歌曲 / 专辑介绍 / 电台 / 正在播放 ============
+
+    /// <summary>艺术家简介 + 图片 + 相似歌手（OpenSubsonic getArtistInfo2；不支持返回 null）。</summary>
+    public async Task<ArtistInfo?> GetArtistInfoAsync(string artistId, CancellationToken ct = default)
+    {
+        try
+        {
+            var doc = await GetXmlAsync("getArtistInfo2", new Dictionary<string, string> { ["id"] = artistId }, ct);
+            var ns = doc.Root!.Name.Namespace;
+            var info = doc.Descendants(ns + "artistInfo2").FirstOrDefault();
+            if (info is null) return null;
+
+            var img = A(info, "largeImageUrl");
+            if (string.IsNullOrEmpty(img)) img = A(info, "mediumImageUrl");
+
+            return new ArtistInfo
+            {
+                Biography = A(info, "biography"),
+                ImageUrl = img,
+                SimilarArtists = info.Elements(ns + "similarArtist")
+                    .Select(a => new Artist { Id = A(a, "id"), Name = A(a, "name") })
+                    .ToList(),
+            };
+        }
+        catch { return null; }
+    }
+
+    /// <summary>艺术家热门歌曲（getTopSongs；不支持返回空列表）。</summary>
+    public async Task<List<Song>> GetTopSongsAsync(string artistName, int count = 20, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(artistName)) return new List<Song>();
+        try
+        {
+            var doc = await GetXmlAsync("getTopSongs", new Dictionary<string, string>
+            {
+                ["artist"] = artistName,
+                ["count"] = count.ToString(),
+            }, ct);
+            var ns = doc.Root!.Name.Namespace;
+            return doc.Descendants(ns + "song").Select(ParseSong).ToList();
+        }
+        catch { return new List<Song>(); }
+    }
+
+    /// <summary>专辑介绍/备注（getAlbumInfo2 notes；不支持返回 null）。</summary>
+    public async Task<string?> GetAlbumNotesAsync(string albumId, CancellationToken ct = default)
+    {
+        try
+        {
+            var doc = await GetXmlAsync("getAlbumInfo2", new Dictionary<string, string> { ["id"] = albumId }, ct);
+            var ns = doc.Root!.Name.Namespace;
+            var info = doc.Descendants(ns + "albumInfo").FirstOrDefault();
+            if (info is null) return null;
+            var notes = A(info, "notes");
+            return string.IsNullOrEmpty(notes) ? null : notes;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>互联网电台列表（getInternetRadioStations；不支持返回空列表）。</summary>
+    public async Task<List<RadioStation>> GetInternetRadioStationsAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var doc = await GetXmlAsync("getInternetRadioStations", ct: ct);
+            var ns = doc.Root!.Name.Namespace;
+            return doc.Descendants(ns + "internetRadioStation").Select(s => new RadioStation
+            {
+                Id = A(s, "id"),
+                Name = A(s, "name"),
+                StreamUrl = A(s, "streamUrl"),
+                HomePageUrl = A(s, "homePageUrl"),
+            }).ToList();
+        }
+        catch { return new List<RadioStation>(); }
+    }
+
+    /// <summary>新建互联网电台（createInternetRadioStation）。</summary>
+    public async Task<bool> CreateInternetRadioStationAsync(string name, string streamUrl, string? homePageUrl = null, CancellationToken ct = default)
+    {
+        var extra = new Dictionary<string, string> { ["name"] = name, ["streamUrl"] = streamUrl };
+        if (!string.IsNullOrEmpty(homePageUrl)) extra["homepageUrl"] = homePageUrl!;
+        var doc = await GetXmlAsync("createInternetRadioStation", extra, ct);
+        return doc.Root?.Attribute("status")?.Value == "ok";
+    }
+
+    /// <summary>修改互联网电台（updateInternetRadioStation）。</summary>
+    public async Task<bool> UpdateInternetRadioStationAsync(string id, string name, string streamUrl, string? homePageUrl = null, CancellationToken ct = default)
+    {
+        var extra = new Dictionary<string, string> { ["id"] = id, ["name"] = name, ["streamUrl"] = streamUrl };
+        if (!string.IsNullOrEmpty(homePageUrl)) extra["homepageUrl"] = homePageUrl!;
+        var doc = await GetXmlAsync("updateInternetRadioStation", extra, ct);
+        return doc.Root?.Attribute("status")?.Value == "ok";
+    }
+
+    /// <summary>删除互联网电台（deleteInternetRadioStation）。</summary>
+    public async Task<bool> DeleteInternetRadioStationAsync(string id, CancellationToken ct = default)
+    {
+        var doc = await GetXmlAsync("deleteInternetRadioStation", new Dictionary<string, string> { ["id"] = id }, ct);
+        return doc.Root?.Attribute("status")?.Value == "ok";
+    }
+
+    /// <summary>其他客户端正在播放（getNowPlaying；不支持返回空列表）。</summary>
+    public async Task<List<NowPlaying>> GetNowPlayingAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var doc = await GetXmlAsync("getNowPlaying", ct: ct);
+            var ns = doc.Root!.Name.Namespace;
+            return doc.Descendants(ns + "nowPlaying").Select(e => new NowPlaying
+            {
+                Song = ParseSong(e),
+                Username = A(e, "username"),
+                MinutesAgo = Ai(e, "minutesAgo"),
+                PlayerName = A(e, "playerName"),
+                PlayerId = A(e, "playerId"),
+            }).ToList();
+        }
+        catch { return new List<NowPlaying>(); }
+    }
+
     // ---- 解析辅助 ----
 
     private static string A(XElement el, string name) => Clean(el.Attribute(name)?.Value);
@@ -829,6 +950,7 @@ public class SubsonicClient
         BitRate = Ai(el, "bitRate"),
         ContentType = A(el, "contentType"),
         Genre = A(el, "genre"),
+        Rating = Ai(el, "rating"),
         // ReplayGain（Navidrome/Gonic 等 OpenSubsonic 服务器在 <song> 上提供；无则 NaN）
         ReplayGainTrackGain = Ad(el, "replayGainTrackGain"),
         ReplayGainAlbumGain = Ad(el, "replayGainAlbumGain"),

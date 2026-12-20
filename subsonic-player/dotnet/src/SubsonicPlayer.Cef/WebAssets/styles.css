@@ -2028,3 +2028,162 @@ body:not(.immersive) .content {
    以前这里是"两处各写一半"（主题块给一部分、这里再覆盖一部分），
    结果是改了主题块不生效、只改这里又看不出主题差别（深邃黑和森林绿就是那样变一样的）。
    新增/修改主题时请改主题块，别在这里加覆盖。 */
+
+/* ============================================================================
+   新增功能样式：右键菜单 / 评分 / 更多按钮 / 歌单操作 / 电台 / 在线 / 音效扩展
+   ============================================================================ */
+
+.section-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.detail-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+/* 歌曲行右侧操作区（评分 + 红心 + 移除 + 更多）。统一覆盖列宽，保持"固定列宽"约定。 */
+.song-row { grid-template-columns: 30px 42px minmax(0, 1fr) 150px 160px 50px 118px; }
+.song-row .song-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.song-stars { display: inline-flex; gap: 0; }
+.song-stars .st { font-size: 12px; line-height: 1; color: var(--text-muted); cursor: pointer; opacity: .4; padding: 0 1px; }
+.song-stars .st.on { color: #FBBF24; opacity: 1; }
+.song-stars:hover .st { opacity: .85; }
+.song-row .song-more { border: none; background: transparent; color: var(--text-muted); cursor: pointer; width: 24px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+.song-row .song-more:hover { background: var(--bg-active); color: var(--text-primary); }
+.song-row .song-remove { border: none; background: transparent; color: var(--text-muted); cursor: pointer; width: 22px; height: 26px; border-radius: 6px; font-size: 13px; }
+.song-row .song-remove:hover { background: var(--bg-active); color: #EF4444; }
+@media (max-width: 1250px) {
+    .song-row { grid-template-columns: 26px 40px minmax(0, 1fr) 130px 50px 118px; padding-right: 18px; }
+    .song-row .song-album { display: none; }
+}
+@media (max-width: 1100px) {
+    .song-stars { display: none; }
+    .song-row { grid-template-columns: 26px 40px minmax(0, 1fr) 130px 50px 56px; gap: 10px; }
+    .song-row .song-album { display: none; }
+}
+@media (max-width: 900px) {
+    .song-row { grid-template-columns: 24px 40px minmax(0, 1fr) 46px 78px; gap: 10px; }
+    .song-row .song-artist { display: none; }
+}
+
+/* 右键菜单 */
+.ctx-menu {
+    position: fixed; z-index: 4000; min-width: 190px; padding: 6px; border-radius: 10px;
+    background: var(--bg-card); border: 1px solid var(--border);
+    box-shadow: 0 12px 32px var(--shadow); font-size: 13px; color: var(--text-primary);
+}
+.ctx-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+.ctx-item:hover { background: var(--bg-hover); }
+.ctx-item .ic { fill: currentColor; opacity: .8; }
+.ctx-sep { height: 1px; margin: 5px 8px; background: var(--border); }
+.ctx-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 12px; }
+.ctx-label { color: var(--text-secondary); }
+.ctx-stars { display: inline-flex; align-items: center; gap: 1px; }
+.ctx-stars .st { font-size: 15px; color: var(--text-muted); opacity: .4; cursor: pointer; }
+.ctx-stars .st.on { color: #FBBF24; opacity: 1; }
+.ctx-clear { margin-left: 8px; color: var(--text-muted); font-size: 12px; cursor: pointer; }
+.ctx-clear:hover { color: var(--text-primary); }
+.ctx-dim { color: var(--text-muted); font-size: 12px; }
+.ctx-back { color: var(--text-secondary); }
+.ctx-back .ic { transform: rotate(180deg); }
+
+/* 电台 */
+.radio-list { display: flex; flex-direction: column; gap: 6px; }
+.radio-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 8px; background: var(--bg-card); }
+.radio-row:hover { background: var(--bg-hover); }
+.radio-row .ic { fill: var(--accent); }
+.radio-name { font-weight: 500; }
+.radio-url { flex: 1; color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 芯片（相似歌手） */
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 6px 12px; border-radius: 999px; background: var(--bg-card); border: 1px solid var(--border); font-size: 12.5px; }
+.chip.artist-link { cursor: pointer; }
+.chip.artist-link:hover { border-color: var(--accent); color: var(--accent-text); }
+.artist-bio { color: var(--text-secondary); font-size: 13px; line-height: 1.7; white-space: pre-wrap; max-height: 220px; overflow: auto; }
+
+/* 队列面板头部按钮 */
+.queue-header-actions { display: flex; align-items: center; gap: 4px; }
+.icon-mini { border: none; background: transparent; color: var(--text-secondary); cursor: pointer; width: 28px; height: 28px; border-radius: 7px; display: flex; align-items: center; justify-content: center; }
+.icon-mini:hover { background: var(--bg-active); color: var(--text-primary); }
+.icon-mini .ic { fill: currentColor; }
+
+/* 音效扩展面板 */
+.audio-extra { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+.audio-sub { color: var(--text-secondary); font-size: 12.5px; margin: 12px 0 6px; display: flex; justify-content: space-between; }
+.dsp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.toggle-chip { padding: 8px 4px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+.toggle-chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.audio-slider { width: 100%; accent-color: var(--accent); }
+.spectrum { display: flex; align-items: flex-end; gap: 2px; height: 56px; padding: 6px; border-radius: 8px; background: var(--bg-main); overflow: hidden; }
+.spectrum-bar { flex: 1; height: 2px; background: linear-gradient(to top, var(--accent), #60A5FA); border-radius: 2px; transition: height .08s linear; }
+
+/* 自定义 EQ 预设 */
+.eq-custom { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.eq-custom .audio-sub { display: flex; align-items: center; justify-content: space-between; }
+.eq-save-btn { border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary); border-radius: 999px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+.eq-save-btn:hover { border-color: var(--accent); color: var(--accent-text); }
+.eq-custom-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.eq-preset-btn.custom { display: inline-flex; align-items: center; gap: 6px; }
+.eq-preset-btn.custom .eq-del { opacity: .5; font-size: 11px; cursor: pointer; }
+.eq-preset-btn.custom .eq-del:hover { opacity: 1; color: #EF4444; }
+
+/* 全局快捷键设置行 */
+.hotkey-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.hotkey-row span { color: var(--text-secondary); font-size: 13px; }
+.hk-input { max-width: 180px; text-align: center; }
+
+
+
+.modal-sm { max-width: 380px; }
+
+/* 分页器吸底：窗口较矮 / 滚动到一半时，分页器不再被内容区底边（正好与播放栏交界）裁掉半截。
+   用一条向上渐隐的底色，避免吸底时压住上一行文字。 */
+[data-pager-host] {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    margin: 10px -28px 0;
+    padding: 10px 28px 12px;
+    background: linear-gradient(to top, var(--bg-app) 62%, transparent);
+    pointer-events: none;   /* 只有分页器本身接收点击，渐隐区不挡列表 */
+}
+[data-pager-host] > .pager {
+    padding: 0;
+    pointer-events: auto;
+}
+
+/* ============ 歌手分类筛选（纯本地） ============ */
+.artist-filters { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 14px; }
+.filter-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.filter-label { color: var(--text-muted); font-size: 12.5px; min-width: 30px; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.filter-chip { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary); font-size: 12.5px; cursor: pointer; }
+.filter-chip:hover { border-color: var(--accent); color: var(--text-primary); }
+.filter-chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.filter-count { opacity: .55; font-size: 11.5px; }
+
+/* 歌手卡片：右上角分类按钮 + 分类文字 */
+.artist-card { position: relative; }
+.artist-more { position: absolute; top: 6px; right: 6px; z-index: 2; opacity: 0; border: none; background: var(--bg-card); color: var(--text-secondary); width: 26px; height: 26px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: opacity .12s; }
+.artist-card:hover .artist-more { opacity: 1; }
+.artist-more:hover { background: var(--bg-active); color: var(--text-primary); }
+.artist-class { color: var(--text-muted); font-size: 11.5px; margin-top: 2px; }
+
+
+
+/* 工具栏按钮（新建歌单 / 添加电台）—— 药丸形，和界面按钮体系一致 */
+.toolbar-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--bg-card); border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 7px 14px; border-radius: 999px;
+    font-size: 13px; cursor: pointer; transition: all .12s ease;
+}
+.toolbar-btn:hover { background: var(--bg-hover); border-color: var(--accent); color: var(--accent-text); }
+.toolbar-btn:active { transform: translateY(1px); }
+.toolbar-btn .ic { fill: currentColor; }
+
+/* 电台行操作按钮（编辑 / 删除） */
+.radio-actions { display: inline-flex; gap: 2px; }
+.radio-icon-btn { border: none; background: transparent; color: var(--text-muted); cursor: pointer; width: 30px; height: 30px; border-radius: 7px; display: flex; align-items: center; justify-content: center; }
+.radio-icon-btn:hover { background: var(--bg-active); color: var(--text-primary); }
+.radio-icon-btn.danger:hover { color: #EF4444; }
+.radio-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 0; color: var(--text-muted); }
+
+

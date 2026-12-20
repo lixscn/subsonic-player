@@ -165,4 +165,30 @@ public class SubsonicMusicService : IMusicService
 
     public string GetDownloadUrl(string songId)
         => _client.GetDownloadUrl(songId);
+
+    public Task<ArtistInfo?> GetArtistInfoAsync(string artistId, CancellationToken ct = default)
+        => _client.GetArtistInfoAsync(artistId, ct);
+
+    public Task<List<Song>> GetTopSongsAsync(string artistName, int count = 20, CancellationToken ct = default)
+        => _client.GetTopSongsAsync(artistName, count, ct);
+
+    public Task<string?> GetAlbumNotesAsync(string albumId, CancellationToken ct = default)
+        => _client.GetAlbumNotesAsync(albumId, ct);
+
+    public Task<List<RadioStation>> GetInternetRadioStationsAsync(CancellationToken ct = default)
+        => _client.GetInternetRadioStationsAsync(ct);
+
+    public Task<bool> CreateInternetRadioStationAsync(string name, string streamUrl, string? homePageUrl = null, CancellationToken ct = default)
+        => _client.CreateInternetRadioStationAsync(name, streamUrl, homePageUrl, ct);
+
+    public Task<bool> UpdateInternetRadioStationAsync(string id, string name, string streamUrl, string? homePageUrl = null, CancellationToken ct = default)
+        => _client.UpdateInternetRadioStationAsync(id, name, streamUrl, homePageUrl, ct);
+
+    public Task<bool> DeleteInternetRadioStationAsync(string id, CancellationToken ct = default)
+        => _client.DeleteInternetRadioStationAsync(id, ct);
+
+    public Task<List<NowPlaying>> GetNowPlayingAsync(CancellationToken ct = default)
+        => _client.GetNowPlayingAsync(ct);
+
+    public bool SupportsRadio => true;
 }

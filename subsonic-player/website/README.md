@@ -35,9 +35,10 @@ website/
 ```powershell
 # 1) 同步安装包
 cd subsonic-player/android && .\build.ps1            # 产出 dist\SubsonicPlayer-0.1.0-release.apk
-Copy-Item dist\SubsonicPlayer-0.1.0-release.apk ..\website\downloads\SubsonicPlayer-android-0.1.0.apk -Force
+Copy-Item dist\SubsonicPlayer-0.4.1-release.apk ..\website\downloads\SubsonicPlayer-android-0.4.1.apk -Force
 
 # 1b) 同步 Windows 包（单文件发布 → 打包；约 275MB，deploy/ 里不含它，由第 3 步单独传）
+#     注意：公开包不要带 -Portable（保持配置在 %APPDATA%，且 zip 脚本会跳过 data\ 与 portable.flag）
 cd ..\dotnet && powershell -ExecutionPolicy Bypass -File publish-singlefile.ps1 -TargetDir dist\single-win-x64
 cd ..\website && .\tools\zip-win-release.ps1 -Source ..\dotnet\dist\single-win-x64 -Out downloads\SubsonicPlayer-win-x64.zip
 

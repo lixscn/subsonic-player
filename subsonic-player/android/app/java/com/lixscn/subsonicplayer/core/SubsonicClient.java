@@ -50,6 +50,27 @@ public class SubsonicClient {
         }
     }
 
+    /** 分享链接（createShare / getShares 的结果） */
+    public static class Share {
+        public String id = "";
+        public String url = "";
+        public String description = "";
+        public String created = "";
+    }
+
+    /** 艺术家简介 + 相似歌手（getArtistInfo2 的结果） */
+    public static class ArtistInfo {
+        public String biography = "";
+        public String externalUrl = "";
+        public String musicBrainzId = "";
+        public final List<Item> similarArtists = Item.list();
+
+        public boolean isEmpty() {
+            return (biography == null || biography.trim().length() == 0)
+                    && similarArtists.isEmpty();
+        }
+    }
+
     private final String baseUrl;
     private final String username;
     private final String password;
@@ -499,6 +520,157 @@ public class SubsonicClient {
         return out;
     }
 
+    /**
+     * 艺术家简介 + 相似歌手（OpenSubsonic 的 {@code getArtistInfo2}）。
+     *
+     * <p>服务端可能整个不支持该端点（返回 404/空），调用方按「拿不到就什么都不显示」处理。
+     */
+    public ArtistInfo getArtistInfo2(String artistId) throws Exception {
+        JSONObject r = call("getArtistInfo2", "&id=" + Http.enc(artistId));
+        JSONObject info = obj(r, "artistInfo2");
+        if (info == null) info = obj(r, "artistInfo");     // 老接口兜底
+        ArtistInfo out = new ArtistInfo();
+        if (info == null) return out;
+        out.biography = clean(str(info, "biography"));
+        out.externalUrl = str(info, "externalUrl");
+        out.musicBrainzId = str(info, "musicBrainzId");
+        JSONArray similar = arr(info, "similarArtist");
+        for (int i = 0; i < similar.length(); i++) {
+            JSONObject a = similar.optJSONObject(i);
+            if (a != null) out.similarArtists.add(parseArtist(a));
+        }
+        return out;
+    }
+
+    /** 某艺术家的热门歌曲（getTopSongs，按播放量排序）。失败返回空列表。 */
+    public List<Item> getTopSongs(String artistName) throws Exception {
+        if (artistName == null || artistName.trim().length() == 0) return Item.list();
+        JSONObject r = call("getTopSongs", "&artist=" + Http.enc(artistName) + "&count=20");
+        return parseSongs(arr(obj(r, "topSongs"), "song"));
+    }
+
+    /** 其他客户端正在播放的曲目（getNowPlaying）。失败返回空列表。 */
+    public List<Item> getNowPlaying() throws Exception {
+        JSONObject r = call("getNowPlaying", null);
+        List<Item> out = Item.list();
+        JSONArray entries = arr(obj(r, "nowPlaying"), "entry");
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject e = entries.optJSONObject(i);
+            if (e == null) continue;
+            Item song = parseSong(e);
+            String user = clean(str(e, "username"));
+            int minutesAgo = num(e, "minutesAgo");
+            StringBuilder sb = new StringBuilder();
+            if (user.length() > 0) sb.append(user);
+            if (minutesAgo >= 0) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(minutesAgo <= 0 ? "刚刚" : minutesAgo + " 分钟前");
+            }
+            if (song.subtitle.length() > 0) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(song.subtitle);
+            }
+            song.subtitle = sb.toString();
+            out.add(song);
+        }
+        return out;
+    }
+
+    // ---------------- 分享链接 ----------------
+
+    /**
+     * 创建分享链接（createShare）。
+     *
+     * <p>返回新建的 Share（含 {@code url}）。服务端若不支持该接口会抛异常，调用方提示即可。
+     */
+    public Share createShare(String id, String description) throws Exception {
+        StringBuilder q = new StringBuilder("&id=").append(Http.enc(id));
+        if (description != null && description.length() > 0) {
+            q.append("&description=").append(Http.enc(description));
+        }
+        JSONObject r = call("createShare", q.toString());
+        JSONArray shares = arr(obj(r, "shares"), "share");
+        if (shares.length() == 0) return null;
+        return parseShare(shares.optJSONObject(0));
+    }
+
+    public List<Share> getShares() throws Exception {
+        JSONObject r = call("getShares", null);
+        List<Share> out = new java.util.ArrayList<Share>();
+        JSONArray shares = arr(obj(r, "shares"), "share");
+        for (int i = 0; i < shares.length(); i++) {
+            Share s = parseShare(shares.optJSONObject(i));
+            if (s != null) out.add(s);
+        }
+        return out;
+    }
+
+    public boolean deleteShare(String id) throws Exception {
+        call("deleteShare", "&id=" + Http.enc(id));
+        return true;
+    }
+
+    private static Share parseShare(JSONObject o) {
+        if (o == null) return null;
+        Share s = new Share();
+        s.id = str(o, "id");
+        s.url = str(o, "url");
+        s.description = clean(str(o, "description"));
+        s.created = str(o, "created");
+        return s;
+    }
+
+    // ---------------- 互联网电台 ----------------
+
+    public List<Item> getInternetRadioStations() throws Exception {
+        JSONObject r = call("getInternetRadioStations", null);
+        List<Item> out = Item.list();
+        JSONArray arr = arr(obj(r, "internetRadioStations"), "internetRadioStation");
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject s = arr.optJSONObject(i);
+            if (s != null) out.add(parseRadio(s));
+        }
+        return out;
+    }
+
+    public Item createInternetRadioStation(String name, String streamUrl, String homepageUrl) throws Exception {
+        StringBuilder q = new StringBuilder("&name=").append(Http.enc(name))
+                .append("&streamUrl=").append(Http.enc(streamUrl));
+        if (homepageUrl != null && homepageUrl.length() > 0) {
+            q.append("&homepageUrl=").append(Http.enc(homepageUrl));
+        }
+        call("createInternetRadioStation", q.toString());
+        return null;
+    }
+
+    public boolean updateInternetRadioStation(String id, String name, String streamUrl,
+                                              String homepageUrl) throws Exception {
+        StringBuilder q = new StringBuilder("&id=").append(Http.enc(id))
+                .append("&name=").append(Http.enc(name))
+                .append("&streamUrl=").append(Http.enc(streamUrl));
+        if (homepageUrl != null && homepageUrl.length() > 0) {
+            q.append("&homepageUrl=").append(Http.enc(homepageUrl));
+        }
+        call("updateInternetRadioStation", q.toString());
+        return true;
+    }
+
+    public boolean deleteInternetRadioStation(String id) throws Exception {
+        call("deleteInternetRadioStation", "&id=" + Http.enc(id));
+        return true;
+    }
+
+    private static Item parseRadio(JSONObject o) {
+        Item it = Item.radio();
+        it.id = str(o, "id");
+        it.title = clean(str(o, "name"));
+        if (it.title.length() == 0) it.title = "(未命名电台)";
+        it.streamUrl = str(o, "streamUrl");
+        it.homepageUrl = str(o, "homepageUrl");
+        it.subtitle = it.streamUrl;
+        return it;
+    }
+
 
     public SearchResult search(String query, int count) throws Exception {
         String q = "&query=" + Http.enc(query) + "&artistCount=" + count
@@ -629,10 +801,11 @@ public class SubsonicClient {
     public Item createPlaylist(String name, List<String> songIds) throws Exception {
         StringBuilder q = new StringBuilder("&name=").append(Http.enc(name));
         if (songIds != null && !songIds.isEmpty()) {
-            q.append("&songId=");
-            for (int i = 0; i < songIds.size(); i++) {
-                if (i > 0) q.append(',');
-                q.append(Http.enc(songIds.get(i)));
+            // ★ 必须重复 songId 参数，不能逗号拼接：
+            //   Subsonic 规范是「每首歌一个 songId」，Gonic 对 "a,b" 这种单值直接忽略，
+            //   结果就是「新建歌单成功，但一首都没进去」。
+            for (String id : songIds) {
+                q.append("&songId=").append(Http.enc(id));
             }
         }
         JSONObject r = call("createPlaylist", q.toString());

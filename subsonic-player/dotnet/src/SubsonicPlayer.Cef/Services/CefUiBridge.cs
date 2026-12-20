@@ -83,8 +83,7 @@ public sealed class CefUiBridge : IDisposable
     {
         try
         {
-            var dir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "subsonic-player");
+            var dir = AppPaths.DataDirectory;
             System.IO.Directory.CreateDirectory(dir);
             System.IO.File.AppendAllText(
                 System.IO.Path.Combine(dir, "bridge.log"),
@@ -97,8 +96,7 @@ public sealed class CefUiBridge : IDisposable
     {
         try
         {
-            var dir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "subsonic-player");
+            var dir = AppPaths.DataDirectory;
             System.IO.Directory.CreateDirectory(dir);
             System.IO.File.AppendAllText(
                 System.IO.Path.Combine(dir, "bridge.log"),
@@ -398,6 +396,7 @@ public sealed class CefUiBridge : IDisposable
         currentServiceId = AppServices.GetCurrentService()?.Id,
         theme = AppServices.Settings.Settings.ThemeId,
         volumeNormalization = AppServices.Settings.Settings.VolumeNormalization,
+        replayGainMode = AppServices.Settings.Settings.ReplayGainMode.ToString(),
         version = AppVersion,
     };
 
@@ -474,6 +473,20 @@ public sealed class CefUiBridge : IDisposable
         {
             LogBridgeError("PlaySongsJson", ex);
         }
+    }
+
+    /// <summary>直接播放一个流地址（互联网电台等非服务端曲目）。</summary>
+    public void PlayUrl(string url, string title)
+    {
+        if (string.IsNullOrEmpty(url)) return;
+        var song = new Models.Song
+        {
+            Id = "radio:" + url,
+            Title = string.IsNullOrEmpty(title) ? "电台" : title,
+            Artist = "互联网电台",
+            DirectUrl = url,
+        };
+        Dispatcher.UIThread.Post(() => AppServices.Playback.PlayQueue(new[] { song }, 0), DispatcherPriority.Send);
     }
 
     /// <summary>JS 传完整歌曲 JSON 添加到队列。</summary>
@@ -731,6 +744,41 @@ public sealed class CefUiBridge : IDisposable
 
     public bool GetVolumeNormalization() => AppServices.Settings.Settings.VolumeNormalization;
 
+    /// <summary>ReplayGain 模式（Off/Track/Album）：持久化后生效。</summary>
+    public void SetReplayGainMode(string mode)
+    {
+        var parsed = Enum.TryParse<Models.ReplayGainMode>(mode, true, out var m)
+            ? m : Models.ReplayGainMode.Track;
+        AppServices.Settings.Settings.ReplayGainMode = parsed;
+        _ = AppServices.Settings.SaveAsync();
+        Push("replayGainMode", new { mode = parsed.ToString() });
+    }
+
+    public string GetReplayGainMode() => AppServices.Settings.Settings.ReplayGainMode.ToString();
+
+    // ============ 全局快捷键（仅 Windows 注册；其他平台仅保存设置）============
+
+    public object GetHotkeys()
+    {
+        var s = AppServices.Settings.Settings;
+        return new
+        {
+            playPause = s.HotkeyPlayPause,
+            next = s.HotkeyNext,
+            previous = s.HotkeyPrevious,
+        };
+    }
+
+    public void SetHotkeys(string playPause, string next, string previous)
+    {
+        var s = AppServices.Settings.Settings;
+        s.HotkeyPlayPause = (playPause ?? "").Trim();
+        s.HotkeyNext = (next ?? "").Trim();
+        s.HotkeyPrevious = (previous ?? "").Trim();
+        _ = AppServices.Settings.SaveAsync();
+        Dispatcher.UIThread.Post(() => (_window as MainWindow)?.ReloadHotkeys());
+    }
+
     /// <summary>按当前 ThemeId 同步窗口/浏览器底色（浅色下避免 CEF 边缘残留深色）。</summary>
     public void ApplyWindowTheme()
     {
@@ -813,6 +861,356 @@ public sealed class CefUiBridge : IDisposable
             for (var i = 0; i < 10; i++)
                 AppServices.Playback.SetEqGain(i, 0);
         });
+    }
+
+    // ============ 自定义 EQ 预设（导入/导出/保存） ============
+
+    /// <summary>列出所有自定义 EQ 预设。</summary>
+    public object GetEqPresets()
+    {
+        var list = new List<object>();
+        foreach (var kv in EqPresetStore.Load())
+        {
+            list.Add(new Dictionary<string, object?>
+            {
+                ["name"] = kv.Key,
+                ["gains"] = kv.Value,
+            });
+        }
+        return list;
+    }
+
+    /// <summary>保存当前 EQ 增益为自定义预设（同名覆盖）。</summary>
+    public void SaveEqPreset(string name, double[] gains)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var g = new float[10];
+        for (var i = 0; i < 10; i++)
+            g[i] = i < gains.Length ? (float)gains[i] : 0f;
+        EqPresetStore.Save(name, g);
+        Push("eqPresets", new { });
+    }
+
+    /// <summary>删除自定义预设。</summary>
+    public void DeleteEqPreset(string name)
+    {
+        EqPresetStore.Delete(name);
+        Push("eqPresets", new { });
+    }
+
+    // ============ 歌曲操作（右键菜单） ============
+
+    private static Models.Song? DeserializeSong(string json)
+    {
+        try
+        {
+            var opts = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            return System.Text.Json.JsonSerializer.Deserialize<Models.Song>(json, opts);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>把歌曲插到当前曲目后面（下一首播放）。</summary>
+    public void PlayNextJson(string songJson)
+    {
+        try
+        {
+            var song = DeserializeSong(songJson);
+            if (song is null) return;
+            Dispatcher.UIThread.Post(() => AppServices.Playback.PlayNext(song));
+            Push("toast", new { text = $"已插入到下一首：{song.Title}" });
+        }
+        catch (Exception ex) { LogBridgeError("PlayNextJson", ex); }
+    }
+
+    /// <summary>把歌曲追加到队列末尾。</summary>
+    public void AddSongToQueueJson2(string songJson)
+    {
+        try
+        {
+            var song = DeserializeSong(songJson);
+            if (song is null) return;
+            Dispatcher.UIThread.Post(() => AppServices.Playback.AddToQueue(song));
+            Push("toast", new { text = $"已加入队列：{song.Title}" });
+        }
+        catch (Exception ex) { LogBridgeError("AddSongToQueueJson2", ex); }
+    }
+
+    /// <summary>设置歌曲评分（0 清除，1–5 星）。</summary>
+    public async void SetRatingForSong(string songId, int rating)
+    {
+        var music = AppServices.Music;
+        if (music is null || string.IsNullOrEmpty(songId)) return;
+        rating = Math.Clamp(rating, 0, 5);
+        try
+        {
+            await music.SetRatingAsync(songId, rating);
+            Push("ratingChanged", new { songId, rating });
+        }
+        catch (Exception ex) { LogBridgeError($"SetRatingForSong({songId},{rating})", ex); }
+    }
+
+    // ============ 歌单管理 ============
+
+    public async Task<object?> CreatePlaylist(string name)
+    {
+        var music = AppServices.Music;
+        if (music is null || string.IsNullOrWhiteSpace(name)) return new { ok = false };
+        try
+        {
+            var p = await music.CreatePlaylistAsync(name.Trim());
+            Data.InvalidatePlaylists();
+            Push("playlistsChanged", new { });
+            Push("toast", new { text = $"已新建歌单：{name.Trim()}" });
+            return new { ok = p is not null, id = p?.Id ?? "" };
+        }
+        catch (Exception ex) { LogBridgeError("CreatePlaylist", ex); return new { ok = false, error = ex.Message }; }
+    }
+
+    public async Task<object?> RenamePlaylist(string id, string name)
+    {
+        var music = AppServices.Music;
+        if (music is null || string.IsNullOrEmpty(id) || string.IsNullOrWhiteSpace(name)) return new { ok = false };
+        try
+        {
+            var ok = await music.UpdatePlaylistAsync(id, name.Trim());
+            Data.InvalidatePlaylists();
+            Push("playlistsChanged", new { });
+            if (ok) Push("toast", new { text = "歌单已重命名" });
+            return new { ok };
+        }
+        catch (Exception ex) { LogBridgeError("RenamePlaylist", ex); return new { ok = false, error = ex.Message }; }
+    }
+
+    public async Task<object?> DeletePlaylist(string id)
+    {
+        var music = AppServices.Music;
+        if (music is null || string.IsNullOrEmpty(id)) return new { ok = false };
+        try
+        {
+            var ok = await music.DeletePlaylistAsync(id);
+            Data.InvalidatePlaylists();
+            Push("playlistsChanged", new { });
+            if (ok) Push("toast", new { text = "歌单已删除" });
+            return new { ok };
+        }
+        catch (Exception ex) { LogBridgeError("DeletePlaylist", ex); return new { ok = false, error = ex.Message }; }
+    }
+
+    public async Task<object?> AddSongToPlaylist(string playlistId, string songJson)
+    {
+        var music = AppServices.Music;
+        var song = DeserializeSong(songJson);
+        if (music is null || string.IsNullOrEmpty(playlistId) || song is null || string.IsNullOrEmpty(song.Id))
+            return new { ok = false };
+        try
+        {
+            var ok = await music.AddSongsToPlaylistAsync(playlistId, new[] { song.Id });
+            Data.InvalidatePlaylists();
+            if (ok) Push("toast", new { text = $"已加入歌单：{song.Title}" });
+            return new { ok };
+        }
+        catch (Exception ex) { LogBridgeError("AddSongToPlaylist", ex); return new { ok = false, error = ex.Message }; }
+    }
+
+    public async Task<object?> RemoveSongFromPlaylist(string playlistId, int index)
+    {
+        var music = AppServices.Music;
+        if (music is null || string.IsNullOrEmpty(playlistId)) return new { ok = false };
+        try
+        {
+            var ok = await music.RemoveFromPlaylistAsync(playlistId, new[] { index });
+            Data.InvalidatePlaylists();
+            if (ok) Push("toast", new { text = "已从歌单移除" });
+            return new { ok };
+        }
+        catch (Exception ex) { LogBridgeError("RemoveSongFromPlaylist", ex); return new { ok = false, error = ex.Message }; }
+    }
+
+    // ============ 下载 / 分享 ============
+
+    public async Task<object?> DownloadSong(string songJson)
+    {
+        var song = DeserializeSong(songJson);
+        if (song is null) return new { ok = false };
+        Push("toast", new { text = $"开始下载：{song.Title}" });
+        var path = await DownloadService.DownloadAsync(song);
+        if (string.IsNullOrEmpty(path))
+        {
+            Push("toast", new { text = $"下载失败：{song.Title}" });
+            return new { ok = false };
+        }
+        Push("toast", new { text = $"已下载：{System.IO.Path.GetFileName(path)}" });
+        return new { ok = true, path };
+    }
+
+    public async Task<object?> ShareSong(string songJson)
+    {
+        var music = AppServices.Music;
+        var song = DeserializeSong(songJson);
+        if (music is null || song is null || string.IsNullOrEmpty(song.Id)) return new { ok = false, url = "" };
+        try
+        {
+            var shares = await music.CreateShareAsync(song.Id, $"{song.Title} - {song.Artist}");
+            var url = shares.FirstOrDefault()?.Url ?? "";
+            if (!string.IsNullOrEmpty(url))
+            {
+                try { await AppServices.Clipboard.SetTextAsync(url); } catch { /* 剪贴板失败不影响分享 */ }
+                Push("toast", new { text = "分享链接已复制到剪贴板" });
+            }
+            else
+            {
+                Push("toast", new { text = "服务器未返回分享链接" });
+            }
+            return new { ok = !string.IsNullOrEmpty(url), url };
+        }
+        catch (Exception ex) { LogBridgeError("ShareSong", ex); Push("toast", new { text = "分享失败：" + ex.Message }); return new { ok = false, url = "" }; }
+    }
+
+    public async Task<object?> DeleteShare(string id)
+    {
+        var music = AppServices.Music;
+        if (music is null || string.IsNullOrEmpty(id)) return new { ok = false };
+        try
+        {
+            var ok = await music.DeleteShareAsync(id);
+            Push("toast", new { text = ok ? "已删除分享" : "删除分享失败" });
+            return new { ok };
+        }
+        catch (Exception ex) { LogBridgeError("DeleteShare", ex); return new { ok = false }; }
+    }
+
+    // ============ 互联网电台管理 ============
+
+    public async Task<object?> CreateRadioStation(string name, string streamUrl, string homePageUrl)
+    {
+        var music = AppServices.Music;
+        if (music is null || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(streamUrl))
+            return new { ok = false };
+        try
+        {
+            var ok = await music.CreateInternetRadioStationAsync(name.Trim(), streamUrl.Trim(), homePageUrl?.Trim());
+            Push("radioChanged", new { });
+            Push("toast", new { text = ok ? "电台已添加" : "添加电台失败（服务器可能不支持）" });
+            return new { ok };
+        }
+        catch (Exception ex) { LogBridgeError("CreateRadioStation", ex); Push("toast", new { text = "添加电台失败：" + ex.Message }); return new { ok = false }; }
+    }
+
+    public async Task<object?> UpdateRadioStation(string id, string name, string streamUrl, string homePageUrl)
+    {
+        var music = AppServices.Music;
+        if (music is null || string.IsNullOrEmpty(id)) return new { ok = false };
+        try
+        {
+            var ok = await music.UpdateInternetRadioStationAsync(id, name?.Trim() ?? "", streamUrl?.Trim() ?? "", homePageUrl?.Trim());
+            Push("radioChanged", new { });
+            Push("toast", new { text = ok ? "电台已更新" : "更新电台失败" });
+            return new { ok };
+        }
+        catch (Exception ex) { LogBridgeError("UpdateRadioStation", ex); Push("toast", new { text = "更新电台失败：" + ex.Message }); return new { ok = false }; }
+    }
+
+    public async Task<object?> DeleteRadioStation(string id)
+    {
+        var music = AppServices.Music;
+        if (music is null || string.IsNullOrEmpty(id)) return new { ok = false };
+        try
+        {
+            var ok = await music.DeleteInternetRadioStationAsync(id);
+            Push("radioChanged", new { });
+            Push("toast", new { text = ok ? "电台已删除" : "删除电台失败" });
+            return new { ok };
+        }
+        catch (Exception ex) { LogBridgeError("DeleteRadioStation", ex); return new { ok = false }; }
+    }
+
+    // ============ 队列云端同步 ============
+
+    public async Task<object?> SaveQueueToCloud()
+    {
+        try
+        {
+            await AppServices.Playback.SaveQueueToCloudAsync();
+            Push("toast", new { text = "播放队列已保存到服务器" });
+            return new { ok = true };
+        }
+        catch (Exception ex) { LogBridgeError("SaveQueueToCloud", ex); Push("toast", new { text = "保存队列失败" }); return new { ok = false }; }
+    }
+
+    public async Task<object?> RestoreQueueFromCloud()
+    {
+        try
+        {
+            var ok = await AppServices.Playback.RestoreQueueFromCloudAsync();
+            Push("toast", new { text = ok ? "已从服务器恢复播放队列" : "服务器上没有可恢复的队列" });
+            return new { ok };
+        }
+        catch (Exception ex) { LogBridgeError("RestoreQueueFromCloud", ex); return new { ok = false }; }
+    }
+
+    // ============ 音效扩展（DSP / 速度音调 / 频谱） ============
+
+    public object GetAudioExtra() => new
+    {
+        reverb = AppServices.Playback.ReverbEnabled,
+        echo = AppServices.Playback.EchoEnabled,
+        chorus = AppServices.Playback.ChorusEnabled,
+        compressor = AppServices.Playback.CompressorEnabled,
+        tempo = AppServices.Playback.Tempo,
+        pitch = AppServices.Playback.Pitch,
+        crossfade = AppServices.Playback.CrossfadeSeconds,
+    };
+
+    public void SetDspEnabled(string effect, bool enabled)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            var pb = AppServices.Playback;
+            switch ((effect ?? "").ToLowerInvariant())
+            {
+                case "reverb": pb.ReverbEnabled = enabled; break;
+                case "echo": pb.EchoEnabled = enabled; break;
+                case "chorus": pb.ChorusEnabled = enabled; break;
+                case "compressor": pb.CompressorEnabled = enabled; break;
+            }
+        });
+    }
+
+    public void SetTempo(double tempo)
+        => Dispatcher.UIThread.Post(() => AppServices.Playback.Tempo = Math.Clamp(tempo, 0.5, 2.0));
+
+    public void SetPitch(double semitones)
+        => Dispatcher.UIThread.Post(() => AppServices.Playback.Pitch = Math.Clamp(semitones, -12, 12));
+
+    public void SetCrossfade(double seconds)
+        => AppServices.Playback.CrossfadeSeconds = Math.Clamp(seconds, 0, 15);
+
+    /// <summary>实时频谱数量（音频面板打开时 JS 轮询；面板关闭不轮询）。</summary>
+    public double[] GetSpectrum() => AppServices.Playback.GetSpectrum();
+
+    // ============ 歌手分类（纯本地，无网络请求） ============
+
+    public object? SetArtistClassification(string name, string language, string kind)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return new { ok = false };
+        ArtistTagStore.Set(name, language, kind);
+        return new { ok = true, language, kind };
+    }
+
+    public object? GetArtistClassification(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return new { language = "other", kind = "unknown" };
+        var tag = ArtistTagStore.Get(name);
+        var language = ArtistClassifier.TryParseLanguage(tag?.Language, out var l)
+            ? ArtistClassifier.ToKey(l)
+            : ArtistClassifier.ToKey(ArtistClassifier.DetectLanguage(name));
+        var kind = ArtistClassifier.TryParseKind(tag?.Kind, out var k)
+            ? ArtistClassifier.ToKey(k)
+            : ArtistClassifier.ToKey(ArtistClassifier.DetectKind(name));
+        return new { language, kind };
     }
 
     // ============ 设置：服务管理 ============

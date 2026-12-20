@@ -57,6 +57,10 @@ public class MainActivity extends Activity implements Player.Listener {
     private FrameLayout content;
     /** 缓冲浮层（覆盖在页面之上，转圈 + 「正在缓冲…」） */
     private LinearLayout bufferingOverlay;
+    /** 缓冲/下载提示文字（下载大文件时显示百分比） */
+    private TextView bufferingText;
+    /** Activity 是否在前台：后台时不弹「移动网络下载」确认框 */
+    private boolean foreground;
     private LinearLayout miniBar;
     private CircleCover miniCover;
     private TextView miniTitle;
@@ -69,6 +73,23 @@ public class MainActivity extends Activity implements Player.Listener {
     private LinearLayout navBar;
     private final List<ImageView> navIcons = new ArrayList<ImageView>();
     private final List<TextView> navLabels = new ArrayList<TextView>();
+
+    /** 长按多选时底部出现的批量操作条（加入队列 / 加入歌单 / 取消） */
+    private LinearLayout selectionBar;
+    private TextView selectionCount;
+    private SelectionActions selectionActions;
+
+    /**
+     * 页面多选态的批量动作。页面在选中数量变化时调
+     * {@link #showSelectionBar(int, SelectionActions)} 刷新文案。
+     */
+    public interface SelectionActions {
+        void onSelectionAddToPlaylist();
+
+        void onSelectionAddToQueue();
+
+        void onSelectionCancel();
+    }
 
     private final List<Page> stack = new ArrayList<Page>();
     private String currentTab = TAB_DISCOVER;
@@ -87,6 +108,33 @@ public class MainActivity extends Activity implements Player.Listener {
         lib = Library.get(this);
         player = Player.get(this);
         player.addListener(this);
+        player.setUiCallback(new Player.UiCallback() {
+            @Override
+            public boolean confirmMeteredDownload(final Item song, long bytes,
+                                                  final Runnable onContinue, final Runnable onCancel) {
+                // 后台（息屏/被切走）不弹框：在不可见 Activity 上 show 对话框会泄漏甚至崩
+                if (!foreground || isFinishing() || isDestroyed()) return false;
+                long mb = Math.max(1, bytes / 1024 / 1024);
+                Ui.dialog(MainActivity.this)
+                        .setTitle("移动网络播放")
+                        .setMessage("「" + (song == null ? "这首歌" : song.title) + "」约 " + mb
+                                + " MB，需要先下载到本机。继续会消耗移动数据。")
+                        .setPositiveButton("继续下载", new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                onContinue.run();
+                            }
+                        })
+                        .setNegativeButton("取消", new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                if (onCancel != null) onCancel.run();
+                            }
+                        })
+                        .show();
+                return true;
+            }
+        });
         com.lixscn.subsonicplayer.core.dlna.DlnaController.get(this).addListener(dlnaListener);
 
         buildShell();
@@ -163,9 +211,7 @@ public class MainActivity extends Activity implements Player.Listener {
     @Override
     protected void onResume() {
         super.onResume();
-        for (Page p : stack) {
-            // 只 resume 栈顶
-        }
+        foreground = true;
         if (!stack.isEmpty()) stack.get(stack.size() - 1).onResume();
         updateMiniPlayer();
     }
@@ -173,6 +219,7 @@ public class MainActivity extends Activity implements Player.Listener {
     @Override
     protected void onPause() {
         super.onPause();
+        foreground = false;
         if (!stack.isEmpty()) stack.get(stack.size() - 1).onPause();
         player.saveState();
     }
@@ -189,7 +236,9 @@ public class MainActivity extends Activity implements Player.Listener {
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         try {
-            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            // 10 = RUNNING_LOW：前台内存吃紧也要吐。MIUI 是否杀进程看的是**当前 PSS**，
+            // 只在切后台（UI_HIDDEN=20）清已经太晚。
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
                 CoverLoader.get(this).clearMemory();
                 com.lixscn.subsonicplayer.core.PlayLog.w("MainActivity", "系统要内存（level=" + level + "）→ 清空封面内存缓存");
             }
@@ -199,6 +248,7 @@ public class MainActivity extends Activity implements Player.Listener {
 
     @Override
     protected void onDestroy() {
+        player.setUiCallback(null);
         player.removeListener(this);
         for (Page p : stack) p.onDestroy();
         super.onDestroy();
@@ -222,6 +272,7 @@ public class MainActivity extends Activity implements Player.Listener {
 
     private void buildShell() {
         com.lixscn.subsonicplayer.ui.Theme.Colors c = Ui.colors(this);
+        selectionActions = null;
 
         root = Ui.column(this);
         root.setBackgroundColor(c.bg);
@@ -269,8 +320,42 @@ public class MainActivity extends Activity implements Player.Listener {
         bufferingOverlay.addView(spin, Ui.lp(Ui.dp(this, 18), Ui.dp(this, 18)));
         TextView btext = Ui.text(this, "正在缓冲…", 13.5f, c.text);
         btext.setPadding(Ui.dp(this, 10), 0, 0, 0);
+        bufferingText = btext;
         bufferingOverlay.addView(btext);
         bufferingOverlay.setVisibility(View.GONE);
+
+        // 多选批量操作条（默认隐藏；长按歌曲进入多选后由页面调 showSelectionBar 显示）
+        selectionBar = Ui.row(this);
+        selectionBar.setBackgroundColor(c.surfaceAlt);
+        Ui.pad(selectionBar, this, 14, 8, 10, 8);
+        selectionCount = Ui.text(this, "已选 0 首", 13, c.textDim);
+        selectionBar.addView(selectionCount, Ui.lpWeight(1));
+        TextView selQueue = actionText("加入队列", c.accent, 0, c);
+        selectionBar.addView(selQueue);
+        TextView selList = actionText("加入歌单", c.accentText, c.accent, c);
+        selectionBar.addView(selList);
+        TextView selCancel = actionText("取消", c.textDim, 0, c);
+        selectionBar.addView(selCancel);
+        selQueue.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (selectionActions != null) selectionActions.onSelectionAddToQueue();
+            }
+        });
+        selList.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (selectionActions != null) selectionActions.onSelectionAddToPlaylist();
+            }
+        });
+        selCancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (selectionActions != null) selectionActions.onSelectionCancel();
+            }
+        });
+        selectionBar.setVisibility(View.GONE);
+        root.addView(selectionBar, Ui.lpMatchWrap());
 
         // 迷你播放条
         // 迷你条：垂直容器 = 上面一行内容 + 底部一条细进度线（进度线贴最下沿）
@@ -443,6 +528,40 @@ public class MainActivity extends Activity implements Player.Listener {
         root.requestApplyInsets();
     }
 
+    // ---------------- 长按多选 ----------------
+
+    /**
+     * 显示/刷新底部批量操作条。
+     *
+     * @param count   已选数量
+     * @param actions 动作回调（由当前页面实现）
+     */
+    public void showSelectionBar(int count, SelectionActions actions) {
+        if (selectionBar == null) return;
+        selectionActions = actions;
+        selectionCount.setText(count <= 0 ? "点选歌曲" : ("已选 " + count + " 首"));
+        selectionBar.setVisibility(View.VISIBLE);
+    }
+
+    public void hideSelectionBar() {
+        selectionActions = null;
+        if (selectionBar != null) selectionBar.setVisibility(View.GONE);
+    }
+
+    /** 批量操作条上的文字按钮 */
+    private TextView actionText(String label, int color, int bg, com.lixscn.subsonicplayer.ui.Theme.Colors c) {
+        TextView tv = Ui.text(this, label, 13.5f, color);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(Ui.dp(this, 12), Ui.dp(this, 7), Ui.dp(this, 12), Ui.dp(this, 7));
+        if (bg != 0) tv.setBackground(Ui.rect(bg, Ui.dp(this, 16)));
+        LinearLayout.LayoutParams lp = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = Ui.dp(this, 8);
+        tv.setLayoutParams(lp);
+        Ui.tappable(tv, this, color, 16f);
+        return tv;
+    }
+
     // ---------------- 主题 ----------------
 
     /** 主题切换后重建整个外壳与页面栈（保留导航位置） */
@@ -507,6 +626,7 @@ public class MainActivity extends Activity implements Player.Listener {
     /** 重建当前页（主题切换或数据刷新） */
     public void refreshCurrent() {
         if (stack.isEmpty()) return;
+        hideSelectionBar();
         Page top = stack.get(stack.size() - 1);
         top.rebuild();
         content.removeAllViews();
@@ -516,6 +636,7 @@ public class MainActivity extends Activity implements Player.Listener {
     }
 
     private void showTop(Page page, boolean animate) {
+        hideSelectionBar();   // 换页/返回后旧页面的多选态作废
         content.removeAllViews();
         content.addView(page.view(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -540,7 +661,35 @@ public class MainActivity extends Activity implements Player.Listener {
         if (bufferingOverlay == null) return;
         boolean b = player != null && player.isBuffering() && player.current() != null;
         bufferingOverlay.setVisibility(b ? View.VISIBLE : View.GONE);
-        if (b) bufferingOverlay.bringToFront();
+        if (b) {
+            Item cur = player.current();
+            int pct = cur == null ? -1 : player.cachePercent(cur.id);
+            if (bufferingText != null) {
+                String txt;
+                if (pct >= 0) {
+                    txt = "正在下载到本机… " + pct + "%";
+                    int bps = player.cacheBps();
+                    if (bps > 0) {
+                        txt += " · " + speedText(bps);
+                        int eta = player.downloadEtaSec();
+                        if (eta >= 60) txt += " · 剩 " + ((eta + 59) / 60) + " 分";
+                        else if (eta >= 0) txt += " · 剩 " + eta + " 秒";
+                    }
+                } else {
+                    txt = "正在缓冲…";
+                }
+                bufferingText.setText(txt);
+            }
+            bufferingOverlay.bringToFront();
+        }
+    }
+
+    /** 下载速度显示：小于 1MB/s 用 KB/s，避免「0.1 MB/s」看着像卡死 */
+    private static String speedText(int bps) {
+        if (bps >= 1048576) {
+            return String.format(java.util.Locale.US, "%.1f MB/s", bps / 1048576f);
+        }
+        return Math.max(1, bps / 1024) + " KB/s";
     }
 
     private void updateTopBar() {
@@ -559,6 +708,9 @@ public class MainActivity extends Activity implements Player.Listener {
         }
         boolean showMini = top == null || top.showMiniPlayer();
         if (miniBar != null) miniBar.setVisibility(showMini && player.current() != null ? View.VISIBLE : View.GONE);
+        // 全屏播放页/队列页不需要外壳的底部主导航：它们有自己的控制区和收起入口，
+        // 导航条叠在下面只会挤掉歌词（issue #1）。
+        if (navBar != null) navBar.setVisibility(top == null || top.showBottomNav() ? View.VISIBLE : View.GONE);
     }
 
     private void updateTabHighlight() {
@@ -614,6 +766,16 @@ public class MainActivity extends Activity implements Player.Listener {
 
     public void openGenre(String genre) {
         push(Pages.genreSongs(this, genre));
+    }
+
+    /** 互联网电台页 */
+    public void openRadio() {
+        push(Pages.radio(this));
+    }
+
+    /** 在线：其他客户端正在播放 */
+    public void openOnline() {
+        push(Pages.online(this));
     }
 
     public void showNowPlaying() {
@@ -762,6 +924,7 @@ public class MainActivity extends Activity implements Player.Listener {
 
     private void recordHistory(Item song) {
         if (song == null) return;
+        if (song.streamUrl != null && song.streamUrl.length() > 0) return;   // 电台直播不入播放历史
         try {
             android.content.SharedPreferences sp = getSharedPreferences("sp_history", MODE_PRIVATE);
             String raw = sp.getString("items", "[]");
@@ -831,7 +994,12 @@ public class MainActivity extends Activity implements Player.Listener {
 
     private void ensureService() {
         try {
-            startService(new Intent(this, PlaybackService.class));
+            Intent i = new Intent(this, PlaybackService.class);
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(i);
+            } else {
+                startService(i);
+            }
         } catch (Exception ignored) {
         }
     }

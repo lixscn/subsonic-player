@@ -89,6 +89,30 @@ public abstract class MusicServiceBase : IMusicService
     public virtual Task<bool> SetRatingAsync(string id, int rating, CancellationToken ct = default)
         => Task.FromResult(false);
 
+    public virtual Task<ArtistInfo?> GetArtistInfoAsync(string artistId, CancellationToken ct = default)
+        => Task.FromResult<ArtistInfo?>(null);
+
+    public virtual Task<List<Song>> GetTopSongsAsync(string artistName, int count = 20, CancellationToken ct = default)
+        => Task.FromResult(new List<Song>());
+
+    public virtual Task<string?> GetAlbumNotesAsync(string albumId, CancellationToken ct = default)
+        => Task.FromResult<string?>(null);
+
+    public virtual Task<List<RadioStation>> GetInternetRadioStationsAsync(CancellationToken ct = default)
+        => Task.FromResult(new List<RadioStation>());
+
+    public virtual Task<bool> CreateInternetRadioStationAsync(string name, string streamUrl, string? homePageUrl = null, CancellationToken ct = default)
+        => Task.FromResult(false);
+
+    public virtual Task<bool> UpdateInternetRadioStationAsync(string id, string name, string streamUrl, string? homePageUrl = null, CancellationToken ct = default)
+        => Task.FromResult(false);
+
+    public virtual Task<bool> DeleteInternetRadioStationAsync(string id, CancellationToken ct = default)
+        => Task.FromResult(false);
+
+    public virtual Task<List<NowPlaying>> GetNowPlayingAsync(CancellationToken ct = default)
+        => Task.FromResult(new List<NowPlaying>());
+
     public virtual Task<Lyrics?> GetLyricsAsync(string artist, string title, string? songId = null, CancellationToken ct = default)
         => Task.FromResult<Lyrics?>(null);
 

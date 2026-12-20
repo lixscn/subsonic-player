@@ -49,6 +49,17 @@ import java.util.List;
  */
 public class NowPlayingPage extends Page {
 
+    /** 本页就是全屏播放界面：隐藏外壳的迷你播放条与底部主导航，把高度全部留给歌词。 */
+    @Override
+    public boolean showMiniPlayer() {
+        return false;
+    }
+
+    @Override
+    public boolean showBottomNav() {
+        return false;
+    }
+
     // ---------------- 常量 ----------------
 
     /** 向服务端请求封面的尺寸参数 */
@@ -849,6 +860,14 @@ public class NowPlayingPage extends Page {
         if (song == null) {
             lyricsSongId = "";
             renderLyrics(null);
+            return;
+        }
+        // 互联网电台是直播流，没有歌词也不打服务端歌词接口
+        if (song.streamUrl != null && song.streamUrl.length() > 0) {
+            lyricsSongId = "";
+            lyricsToken++;
+            lyricsProvider.cancelAll();
+            showLyricsMessage("电台直播（无歌词）");
             return;
         }
         final String id = song.id == null ? "" : song.id;

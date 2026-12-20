@@ -106,9 +106,9 @@ public class CoverLoader {
         // 内存封面缓存上限：以前是 maxMemory()/8（这台机器上 ~64MB，能装 50+ 张 512px 封面），
         // 加上列表/歌词缓存，整机 PSS 会冲到 300~380MB —— MIUI 的「自动省电」就专挑这种
         // 大内存后台进程杀（真机 2026-09-20 被杀 4 次，ApplicationExitInfo 里全是 AutoPowerKill）。
-        // 现在封顶 24MB（约 20 张列表封面 / 6 张大图，LRU 被挤掉也能从磁盘缓存秒解码），
+        // 现在封顶 16MB（512px 用 RGB_565，一张约 0.5MB，能装 30 张左右；LRU 被挤掉也能从磁盘缓存秒解码），
         // 配合 MainActivity.onTrimMemory 在切到后台时主动清空。
-        long cap = Math.min(Runtime.getRuntime().maxMemory() / 8, 24L * 1024 * 1024);
+        long cap = Math.min(Runtime.getRuntime().maxMemory() / 8, 16L * 1024 * 1024);
         int cacheSize = (int) Math.min((long) Integer.MAX_VALUE, cap);
         mMemory = new LruCache<String, Bitmap>(cacheSize) {
             @Override
@@ -558,7 +558,10 @@ public class CoverLoader {
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inSampleSize = computeSampleSize(w, h, reqSize);
         opts.inScaled = false;
-        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        // 列表/网格缩略图不需要 32 位色：RGB_565 每像素省一半内存（封面都是不透明图）。
+        // 大图（播放页）保持 ARGB_8888，避免渐变背景出现明显色带。
+        opts.inPreferredConfig = reqSize <= 512
+                ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
         try {
             return BitmapFactory.decodeFile(path, opts);
         } catch (OutOfMemoryError e) {
@@ -566,6 +569,8 @@ public class CoverLoader {
             BitmapFactory.Options retry = new BitmapFactory.Options();
             retry.inSampleSize = Math.min(MAX_SAMPLE, opts.inSampleSize * 2);
             retry.inScaled = false;
+            retry.inPreferredConfig = reqSize <= 512
+                    ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
             try {
                 return BitmapFactory.decodeFile(path, retry);
             } catch (Throwable t) {

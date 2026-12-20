@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.GridView;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -19,10 +20,12 @@ import com.lixscn.subsonicplayer.MainActivity;
 import com.lixscn.subsonicplayer.R;
 import com.lixscn.subsonicplayer.core.Item;
 import com.lixscn.subsonicplayer.core.Library;
+import com.lixscn.subsonicplayer.core.SubsonicClient;
 import com.lixscn.subsonicplayer.player.Player;
 import com.lixscn.subsonicplayer.ui.CircleCover;
 import com.lixscn.subsonicplayer.ui.CoverLoader;
 import com.lixscn.subsonicplayer.ui.ItemAdapter;
+import com.lixscn.subsonicplayer.ui.ListActions;
 import com.lixscn.subsonicplayer.ui.Menus;
 import com.lixscn.subsonicplayer.ui.Page;
 import com.lixscn.subsonicplayer.ui.Theme;
@@ -182,6 +185,29 @@ public final class DetailPages {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
+        // ---------------- 批量操作 ----------------
+
+        /** 列表顶部「全部加入歌单」 */
+        protected void addAllToPlaylist(List<Item> songs) {
+            List<Item> list = Menus.songsOnly(songs);
+            if (list.isEmpty()) {
+                act.toast("没有可添加的歌曲");
+                return;
+            }
+            Menus.addToPlaylist(act, list);
+        }
+
+        /** 列表顶部「全部加入队列」 */
+        protected void addAllToQueue(List<Item> songs) {
+            List<Item> list = Menus.songsOnly(songs);
+            if (list.isEmpty()) {
+                act.toast("没有可添加的歌曲");
+                return;
+            }
+            player.append(list);
+            act.toast("已加入播放队列 " + list.size() + " 首");
+        }
+
         // ---------------- 顶栏 ----------------
 
         /**
@@ -282,6 +308,7 @@ public final class DetailPages {
                 player.removeListener(playbackListener);
                 listening = false;
             }
+            if (act != null) act.hideSelectionBar();
             generation++;   // 在途回调全部作废
         }
 
@@ -392,7 +419,46 @@ public final class DetailPages {
 
         private final String albumId;
         private TrackAdapter adapter;
+        private ListView list;
+        private List<Item> songs = new ArrayList<Item>();
         private String playingId = "";
+
+        private final MainActivity.SelectionActions selectionActions =
+                new MainActivity.SelectionActions() {
+                    @Override
+                    public void onSelectionAddToPlaylist() {
+                        if (adapter == null) return;
+                        final List<Item> sel = adapter.selectedItems();
+                        if (sel.isEmpty()) {
+                            act.toast("先点选歌曲");
+                            return;
+                        }
+                        Menus.addToPlaylist(act, sel, new Runnable() {
+                            @Override
+                            public void run() {
+                                exitSelection();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onSelectionAddToQueue() {
+                        if (adapter == null) return;
+                        List<Item> sel = adapter.selectedItems();
+                        if (sel.isEmpty()) {
+                            act.toast("先点选歌曲");
+                            return;
+                        }
+                        player.append(sel);
+                        act.toast("已加入播放队列 " + sel.size() + " 首");
+                        exitSelection();
+                    }
+
+                    @Override
+                    public void onSelectionCancel() {
+                        exitSelection();
+                    }
+                };
 
         AlbumPage(String albumId) {
             this.albumId = albumId;
@@ -412,6 +478,7 @@ public final class DetailPages {
                     }
                     final List<Item> songs = album.songs == null
                             ? new ArrayList<Item>() : album.songs;
+                    AlbumPage.this.songs = songs;
                     syncTop(album.title, s(album.artist), true);
                     View header = buildHeader(album, songs);
                     adapter = new TrackAdapter(act, Ui.colors(act), songs, true,
@@ -424,13 +491,28 @@ public final class DetailPages {
 
                         @Override
                         public void onMore(Item song, int position, View anchor) {
-                            Menus.song(act, song);
+                            Menus.song(act, song, songs, "专辑「" + s(album.title) + "」");
+                        }
+
+                        @Override
+                        public boolean onLongPress(Item song, int position) {
+                            enterSelection(song);
+                            return true;
+                        }
+                    });
+                    adapter.setSelectionEnabled(new TrackAdapter.TrackSelectionListener() {
+                        @Override
+                        public void onSelectionChanged(int count) {
+                            if (count <= 0) act.hideSelectionBar();
+                            else act.showSelectionBar(count, selectionActions);
                         }
                     });
                     playingId = currentSongId();
                     adapter.setPlayingId(playingId);
-                    showContent(listWithHeader(header, adapter, songs.isEmpty()
-                            ? emptyBlock("这张专辑没有曲目") : null));
+                    list = listWithHeader(header, adapter, songs.isEmpty()
+                            ? emptyBlock("这张专辑没有曲目") : null);
+                    showContent(list);
+                    scrollListToPlaying();
                 }
 
                 @Override
@@ -449,6 +531,30 @@ public final class DetailPages {
             playingId = id;
             adapter.setPlayingId(id);
             adapter.notifyDataSetChanged();
+            scrollListToPlaying();
+        }
+
+        @Override
+        public void onResume() {
+            scrollListToPlaying();
+        }
+
+        private void scrollListToPlaying() {
+            if (adapter != null && !adapter.isSelectionMode()) {
+                followPlaying(list, songs, list == null ? 0 : list.getHeaderViewsCount(), true);
+            }
+        }
+
+        private void enterSelection(Item first) {
+            if (adapter == null) return;
+            adapter.enterSelection(first);
+            adapter.notifyDataSetChanged();
+            act.showSelectionBar(adapter.selectedCount(), selectionActions);
+        }
+
+        private void exitSelection() {
+            if (adapter != null) adapter.exitSelection();
+            act.hideSelectionBar();
         }
 
         private View buildHeader(final Item album, final List<Item> songs) {
@@ -532,6 +638,20 @@ public final class DetailPages {
             col.addView(actions, alp);
 
             if (!songs.isEmpty()) {
+                LinearLayout.LayoutParams blp = Ui.lpMatchWrap();
+                blp.topMargin = Ui.dp(act, 6);
+                col.addView(ListActions.build(act, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        addAllToPlaylist(songs);
+                    }
+                }, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        addAllToQueue(songs);
+                    }
+                }), blp);
+
                 LinearLayout.LayoutParams slp = Ui.lpMatchWrap();
                 slp.topMargin = Ui.dp(act, 6);
                 col.addView(Ui.sectionHeader(act, "曲目", songs.size() + " 首", null), slp);
@@ -561,6 +681,13 @@ public final class DetailPages {
         private LinearLayout previewBox;
         private boolean previewLoaded;
 
+        /** 简介 / 相似歌手 / 热门歌曲 */
+        private LinearLayout bioBox;
+        private LinearLayout similarBox;
+        private LinearLayout topBox;
+        private final List<Item> topSongs = new ArrayList<Item>();
+        private boolean bioExpanded;
+
         ArtistPage(String artistId, String name) {
             this.artistId = artistId;
             this.artistName = name;
@@ -582,6 +709,8 @@ public final class DetailPages {
                     syncTop(name, albums.isEmpty() ? "没有专辑" : albums.size() + " 张专辑", true);
                     showContent(scrollOf(buildContent()));
                     loadPreview(gen);
+                    loadArtistInfo(gen);
+                    loadTopSongs(gen);
                 }
 
                 @Override
@@ -596,6 +725,7 @@ public final class DetailPages {
         protected void onPlaybackChanged() {
             // 预览行不是 ListView 的 item（没有回收池），直接重画这 10 行最省事
             if (previewBox != null && !preview.isEmpty()) renderPreview(generation);
+            if (topBox != null && !topSongs.isEmpty()) renderTopSongs(generation);
         }
 
         // ---------------- 头像 ----------------
@@ -679,6 +809,14 @@ public final class DetailPages {
             head.addView(actions, alp);
             col.addView(head, Ui.lpMatchWrap());
 
+            // 简介（getArtistInfo2 的 biography）
+            bioBox = Ui.column(act);
+            col.addView(bioBox, Ui.lpMatchWrap());
+
+            // 相似歌手（可点 chip）
+            similarBox = Ui.column(act);
+            col.addView(similarBox, Ui.lpMatchWrap());
+
             // 专辑网格
             if (albums.isEmpty()) {
                 col.addView(emptyBlock("这位艺术家没有专辑"));
@@ -716,6 +854,12 @@ public final class DetailPages {
             previewBox = Ui.column(act);
             col.addView(previewBox, Ui.lpMatchWrap());
             previewBox.addView(emptyBlock("正在读取曲目…"));
+
+            // 热门歌曲（getTopSongs）
+            col.addView(Ui.sectionHeader(act, "热门歌曲", null, null));
+            topBox = Ui.column(act);
+            col.addView(topBox, Ui.lpMatchWrap());
+            topBox.addView(emptyBlock("正在读取热门歌曲…"));
             return col;
         }
 
@@ -783,9 +927,9 @@ public final class DetailPages {
 
                             @Override
                             public void onMore(Item song, int position, View anchor) {
-                                Menus.song(act, song);
+                                Menus.song(act, song, preview, "艺术家");
                             }
-                        });
+                        }, null);
                 previewBox.addView(row, Ui.lpMatchWrap());
             }
             if (preview.size() > shown) {
@@ -794,6 +938,137 @@ public final class DetailPages {
                 more.setGravity(Gravity.CENTER);
                 Ui.pad(more, act, 16, 10, 16, 16);
                 previewBox.addView(more);
+            }
+        }
+
+        // ---------------- 艺术家简介 / 相似歌手 ----------------
+
+        private void loadArtistInfo(final int gen) {
+            lib.artistInfo(artistId, new Library.Done<SubsonicClient.ArtistInfo>() {
+                @Override
+                public void ok(SubsonicClient.ArtistInfo value) {
+                    if (stale(gen)) return;
+                    renderArtistInfo(value);
+                }
+
+                @Override
+                public void fail(String message) {
+                    // 拿不到简介/相似歌手（服务端可能不支持）→ 两个区块都不显示，不打扰用户
+                    if (stale(gen)) return;
+                    renderArtistInfo(null);
+                }
+            });
+        }
+
+        private void renderArtistInfo(SubsonicClient.ArtistInfo info) {
+            if (bioBox == null || similarBox == null) return;
+            bioBox.removeAllViews();
+            similarBox.removeAllViews();
+            Theme.Colors c = Ui.colors(act);
+
+            String bio = info == null || info.biography == null ? "" : info.biography.trim();
+            if (bio.length() > 0) {
+                bioBox.addView(Ui.sectionHeader(act, "简介", null, null));
+                final TextView body = Ui.text(act, bio, 13.5f, c.textDim);
+                body.setLineSpacing(Ui.dp(act, 4), 1f);
+                Ui.pad(body, act, 16, 0, 16, 6);
+                body.setMaxLines(8);
+                body.setEllipsize(TextUtils.TruncateAt.END);
+                bioBox.addView(body, Ui.lpMatchWrap());
+
+                boolean longText = bio.length() > 150;
+                if (longText) {
+                    final TextView toggle = Ui.text(act, bioExpanded ? "收起" : "展开", 12.5f, c.accent);
+                    Ui.pad(toggle, act, 16, 2, 16, 6);
+                    toggle.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            bioExpanded = !bioExpanded;
+                            if (bioExpanded) {
+                                body.setMaxLines(Integer.MAX_VALUE);
+                                body.setEllipsize(null);
+                                toggle.setText("收起");
+                            } else {
+                                body.setMaxLines(8);
+                                body.setEllipsize(TextUtils.TruncateAt.END);
+                                toggle.setText("展开");
+                            }
+                        }
+                    });
+                    bioBox.addView(toggle, Ui.lpMatchWrap());
+                }
+            }
+
+            if (info != null && !info.similarArtists.isEmpty()) {
+                similarBox.addView(Ui.sectionHeader(act, "相似歌手", null, null));
+                HorizontalScrollView hsv = new HorizontalScrollView(act);
+                hsv.setHorizontalScrollBarEnabled(false);
+                hsv.setClipToPadding(false);
+                hsv.setPadding(Ui.dp(act, 14), 0, Ui.dp(act, 14), Ui.dp(act, 6));
+                LinearLayout strip = Ui.row(act);
+                for (final Item sim : info.similarArtists) {
+                    TextView chip = Ui.chip(act, sim.title, false, new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            act.openArtist(sim.id, sim.title);
+                        }
+                    });
+                    LinearLayout.LayoutParams clp = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    clp.rightMargin = Ui.dp(act, 8);
+                    strip.addView(chip, clp);
+                }
+                hsv.addView(strip, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                similarBox.addView(hsv, Ui.lpMatchWrap());
+            }
+        }
+
+        // ---------------- 热门歌曲 ----------------
+
+        private void loadTopSongs(final int gen) {
+            String name = pageTitle != null && pageTitle.length() > 0 ? pageTitle : artistName;
+            lib.topSongs(name, new Library.Done<List<Item>>() {
+                @Override
+                public void ok(List<Item> value) {
+                    if (stale(gen)) return;
+                    topSongs.clear();
+                    if (value != null) topSongs.addAll(value);
+                    renderTopSongs(gen);
+                }
+
+                @Override
+                public void fail(String message) {
+                    if (stale(gen)) return;
+                    topSongs.clear();
+                    renderTopSongs(gen);
+                }
+            });
+        }
+
+        private void renderTopSongs(int gen) {
+            if (stale(gen) || topBox == null) return;
+            topBox.removeAllViews();
+            if (topSongs.isEmpty()) {
+                topBox.addView(emptyBlock("没有热门歌曲数据"));
+                return;
+            }
+            final String playing = currentSongId();
+            for (int i = 0; i < topSongs.size(); i++) {
+                View row = trackRowView(act, Ui.colors(act), true);
+                bindTrackRow(row, topSongs.get(i), i, Ui.colors(act), true, null, playing,
+                        new RowClick() {
+                            @Override
+                            public void onRow(Item song, int position) {
+                                playFrom(topSongs, position);
+                            }
+
+                            @Override
+                            public void onMore(Item song, int position, View anchor) {
+                                Menus.song(act, song, topSongs, "热门歌曲");
+                            }
+                        }, null);
+                topBox.addView(row, Ui.lpMatchWrap());
             }
         }
     }
@@ -807,7 +1082,45 @@ public final class DetailPages {
         private final String playlistId;
         private List<Item> songs = new ArrayList<Item>();
         private TrackAdapter adapter;
+        private ListView list;
         private String playingId = "";
+
+        private final MainActivity.SelectionActions selectionActions =
+                new MainActivity.SelectionActions() {
+                    @Override
+                    public void onSelectionAddToPlaylist() {
+                        if (adapter == null) return;
+                        final List<Item> sel = adapter.selectedItems();
+                        if (sel.isEmpty()) {
+                            act.toast("先点选歌曲");
+                            return;
+                        }
+                        Menus.addToPlaylist(act, sel, new Runnable() {
+                            @Override
+                            public void run() {
+                                exitSelection();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onSelectionAddToQueue() {
+                        if (adapter == null) return;
+                        List<Item> sel = adapter.selectedItems();
+                        if (sel.isEmpty()) {
+                            act.toast("先点选歌曲");
+                            return;
+                        }
+                        player.append(sel);
+                        act.toast("已加入播放队列 " + sel.size() + " 首");
+                        exitSelection();
+                    }
+
+                    @Override
+                    public void onSelectionCancel() {
+                        exitSelection();
+                    }
+                };
 
         PlaylistPage(String playlistId, String name) {
             this.playlistId = playlistId;
@@ -840,11 +1153,26 @@ public final class DetailPages {
                                 public void onMore(Item song, int position, View anchor) {
                                     songMenu(song, position);
                                 }
+
+                                @Override
+                                public boolean onLongPress(Item song, int position) {
+                                    enterSelection(song);
+                                    return true;
+                                }
                             });
+                    adapter.setSelectionEnabled(new TrackAdapter.TrackSelectionListener() {
+                        @Override
+                        public void onSelectionChanged(int count) {
+                            if (count <= 0) act.hideSelectionBar();
+                            else act.showSelectionBar(count, selectionActions);
+                        }
+                    });
                     playingId = currentSongId();
                     adapter.setPlayingId(playingId);
-                    showContent(listWithHeader(header, adapter, songs.isEmpty()
-                            ? emptyBlock("这个歌单还没有曲目") : null));
+                    list = listWithHeader(header, adapter, songs.isEmpty()
+                            ? emptyBlock("这个歌单还没有曲目") : null);
+                    showContent(list);
+                    scrollListToPlaying();
                 }
 
                 @Override
@@ -863,6 +1191,30 @@ public final class DetailPages {
             playingId = id;
             adapter.setPlayingId(id);
             adapter.notifyDataSetChanged();
+            scrollListToPlaying();
+        }
+
+        @Override
+        public void onResume() {
+            scrollListToPlaying();
+        }
+
+        private void scrollListToPlaying() {
+            if (adapter != null && !adapter.isSelectionMode()) {
+                followPlaying(list, songs, list == null ? 0 : list.getHeaderViewsCount(), true);
+            }
+        }
+
+        private void enterSelection(Item first) {
+            if (adapter == null) return;
+            adapter.enterSelection(first);
+            adapter.notifyDataSetChanged();
+            act.showSelectionBar(adapter.selectedCount(), selectionActions);
+        }
+
+        private void exitSelection() {
+            if (adapter != null) adapter.exitSelection();
+            act.hideSelectionBar();
         }
 
         private View buildHeader(final Item pl, final List<Item> songs) {
@@ -916,6 +1268,20 @@ public final class DetailPages {
             col.addView(actions, alp);
 
             if (!songs.isEmpty()) {
+                LinearLayout.LayoutParams blp = Ui.lpMatchWrap();
+                blp.topMargin = Ui.dp(act, 6);
+                col.addView(ListActions.build(act, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        addAllToPlaylist(songs);
+                    }
+                }, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        addAllToQueue(songs);
+                    }
+                }), blp);
+
                 LinearLayout.LayoutParams slp = Ui.lpMatchWrap();
                 slp.topMargin = Ui.dp(act, 6);
                 col.addView(Ui.sectionHeader(act, "曲目", songs.size() + " 首", null), slp);
@@ -931,17 +1297,24 @@ public final class DetailPages {
          * 避免把框架里已经写好的歌曲菜单再实现一遍。
          */
         private void songMenu(final Item song, final int position) {
+            final String[] items = {
+                    "从歌单移除",
+                    "全部加入歌单（本歌单 " + songs.size() + " 首）",
+                    "全部加入播放队列（" + songs.size() + " 首）",
+                    "更多操作…（收藏 / 评分 / 队列）"
+            };
             Ui.dialog(act)
                     .setTitle(s(song.title))
-                    .setItems(new String[]{"从歌单移除", "更多操作…（收藏 / 评分 / 队列）"},
-                            new DialogInterface.OnClickListener() {
-                                @Override
-                                public void onClick(DialogInterface d, int which) {
-                                    d.dismiss();
-                                    if (which == 0) confirmRemove(song, position);
-                                    else Menus.song(act, song);
-                                }
-                            })
+                    .setItems(items, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface d, int which) {
+                            d.dismiss();
+                            if (which == 0) confirmRemove(song, position);
+                            else if (which == 1) addAllToPlaylist(songs);
+                            else if (which == 2) addAllToQueue(songs);
+                            else Menus.song(act, song, songs, "歌单");
+                        }
+                    })
                     .setNegativeButton("取消", null)
                     .show();
         }
@@ -988,11 +1361,17 @@ public final class DetailPages {
         void onRow(Item song, int position);
 
         void onMore(Item song, int position, View anchor);
+
+        /** 长按一行；返回 true = 已处理（进入多选），false = 走默认的 onMore */
+        default boolean onLongPress(Item song, int position) {
+            return false;
+        }
     }
 
     private static final class TrackRow {
         LinearLayout root;
         TextView number;
+        TextView check;
         TextView title;
         TextView subtitle;
         TextView duration;
@@ -1010,6 +1389,17 @@ public final class DetailPages {
         private final RowClick callback;
         private String playingId = "";
 
+        /** 多选态（长按进入；只对专辑/歌单页开启） */
+        private boolean selectionEnabled;
+        private boolean selectionMode;
+        private final java.util.LinkedHashMap<String, Item> selected =
+                new java.util.LinkedHashMap<String, Item>();
+        private TrackSelectionListener selectionListener;
+
+        interface TrackSelectionListener {
+            void onSelectionChanged(int count);
+        }
+
         TrackAdapter(Context ctx, Theme.Colors colors, List<Item> songs, boolean showNumber,
                      boolean showSubtitle, String groupArtist, RowClick callback) {
             this.ctx = ctx;
@@ -1023,6 +1413,52 @@ public final class DetailPages {
 
         void setPlayingId(String id) {
             this.playingId = id == null ? "" : id;
+        }
+
+        void setSelectionEnabled(TrackSelectionListener l) {
+            this.selectionEnabled = true;
+            this.selectionListener = l;
+        }
+
+        boolean isSelectionMode() {
+            return selectionMode;
+        }
+
+        boolean isSelected(Item it) {
+            return it != null && selected.containsKey(keyOf(it));
+        }
+
+        void enterSelection(Item first) {
+            selectionMode = true;
+            toggleSelection(first);
+        }
+
+        int toggleSelection(Item it) {
+            if (it == null) return selected.size();
+            String k = keyOf(it);
+            if (selected.containsKey(k)) selected.remove(k);
+            else selected.put(k, it);
+            return selected.size();
+        }
+
+        int selectedCount() {
+            return selected.size();
+        }
+
+        List<Item> selectedItems() {
+            return new ArrayList<Item>(selected.values());
+        }
+
+        void exitSelection() {
+            selectionMode = false;
+            selected.clear();
+            notifyDataSetChanged();
+        }
+
+        private static String keyOf(Item it) {
+            if (it == null) return "";
+            if (it.id != null && it.id.length() > 0) return it.id;
+            return (it.title == null ? "" : it.title) + "|" + (it.artist == null ? "" : it.artist);
         }
 
         @Override
@@ -1045,7 +1481,7 @@ public final class DetailPages {
             View row = convertView;
             if (row == null) row = trackRowView(ctx, colors, showNumber);
             bindTrackRow(row, songs.get(position), position, colors, showSubtitle, groupArtist,
-                    playingId, callback);
+                    playingId, callback, this);
             return row;
         }
     }
@@ -1062,6 +1498,14 @@ public final class DetailPages {
             row.addView(num, Ui.lp(Ui.dp(ctx, 30), ViewGroup.LayoutParams.WRAP_CONTENT));
             h.number = num;
         }
+
+        TextView check = Ui.text(ctx, "", 14, c.accentText);
+        check.setGravity(Gravity.CENTER);
+        check.setVisibility(View.GONE);
+        LinearLayout.LayoutParams chlp = Ui.lp(Ui.dp(ctx, 24), Ui.dp(ctx, 24));
+        chlp.rightMargin = Ui.dp(ctx, 8);
+        row.addView(check, chlp);
+        h.check = check;
 
         LinearLayout mid = Ui.column(ctx);
         mid.setPadding(Ui.dp(ctx, 6), 0, Ui.dp(ctx, 8), 0);
@@ -1093,15 +1537,28 @@ public final class DetailPages {
 
     private static void bindTrackRow(View row, Item song, int position, Theme.Colors c,
                                      boolean showSubtitle, String groupArtist, String playingId,
-                                     final RowClick cb) {
+                                     final RowClick cb, final TrackAdapter owner) {
         if (song == null || !(row.getTag() instanceof TrackRow)) return;
         final TrackRow h = (TrackRow) row.getTag();
         boolean playing = playingId != null && playingId.length() > 0 && playingId.equals(song.id);
+        boolean selecting = owner != null && owner.selectionMode;
+        boolean picked = selecting && owner.isSelected(song);
 
         if (h.number != null) {
             int n = song.track > 0 ? song.track : position + 1;
             h.number.setText(String.valueOf(n));
             h.number.setTextColor(playing ? c.accent : c.textFaint);
+            h.number.setVisibility(selecting ? View.GONE : View.VISIBLE);
+        }
+        if (h.check != null) {
+            h.check.setVisibility(selecting ? View.VISIBLE : View.GONE);
+            if (selecting) {
+                h.check.setText(picked ? "✓" : "");
+                h.check.setBackground(picked
+                        ? Ui.rect(c.accent, Ui.dp(h.root.getContext(), 12))
+                        : Ui.rect(0x00000000, Ui.dp(h.root.getContext(), 12), c.border,
+                        Ui.dp(h.root.getContext(), 1)));
+            }
         }
         h.title.setText(s(song.title));
         h.title.setTextColor(playing ? c.accent : c.text);
@@ -1110,18 +1567,39 @@ public final class DetailPages {
         h.subtitle.setVisibility(sub.length() == 0 ? View.GONE : View.VISIBLE);
         h.duration.setText(song.durationText());
         h.duration.setTextColor(playing ? c.accent : c.textFaint);
+        h.more.setVisibility(selecting ? View.GONE : View.VISIBLE);
 
         final Item item = song;
         final int pos = position;
         h.root.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (owner != null && owner.selectionMode) {
+                    owner.toggleSelection(item);
+                    owner.notifyDataSetChanged();
+                    if (owner.selectionListener != null) {
+                        owner.selectionListener.onSelectionChanged(owner.selectedCount());
+                    }
+                    return;
+                }
                 if (cb != null) cb.onRow(item, pos);
             }
         });
         h.root.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
+                if (owner != null && owner.selectionMode) {
+                    owner.toggleSelection(item);
+                    owner.notifyDataSetChanged();
+                    if (owner.selectionListener != null) {
+                        owner.selectionListener.onSelectionChanged(owner.selectedCount());
+                    }
+                    return true;
+                }
+                if (cb != null && cb.onLongPress(item, pos)) {
+                    owner.notifyDataSetChanged();
+                    return true;
+                }
                 if (cb != null) cb.onMore(item, pos, v);
                 return true;
             }

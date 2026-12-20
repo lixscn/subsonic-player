@@ -488,7 +488,7 @@ public class AudioEngine
     {
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "subsonic-player");
+            var dir = AppPaths.DataDirectory;
             Directory.CreateDirectory(dir);
             File.AppendAllText(Path.Combine(dir, "eq.log"), $"[{DateTime.Now:HH:mm:ss}] {msg}{Environment.NewLine}");
         }

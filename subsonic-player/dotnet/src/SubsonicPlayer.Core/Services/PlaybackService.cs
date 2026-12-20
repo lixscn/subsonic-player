@@ -125,6 +125,9 @@ public partial class PlaybackService : ObservableObject
     public float GetEqGain(int band) => _engine.GetEqGain(band);
     public static float GetEqFrequency(int band) => AudioEngine.GetEqFrequency(band);
 
+    /// <summary>实时频谱（FFT 幅度数组，供 UI 可视化轮询）。</summary>
+    public double[] GetSpectrum() => _engine.GetSpectrum();
+
     /// <summary>音量平均开关（客户端按响度归一）。</summary>
     public void SetVolumeNormalization(bool enabled) => _engine.SetVolumeNormalization(enabled);
 
@@ -206,9 +209,17 @@ public partial class PlaybackService : ObservableObject
     /// <summary>该曲目的 ReplayGain 有效增益（dB）：曲目增益优先，缺则用专辑增益，都没有返回 NaN（不调整）。</summary>
     private double EffectiveReplayGain(Song song)
     {
-        if (!double.IsNaN(song.ReplayGainTrackGain)) return song.ReplayGainTrackGain;
-        if (!double.IsNaN(song.ReplayGainAlbumGain)) return song.ReplayGainAlbumGain;
-        return double.NaN;
+        switch (AppServices.Settings.Settings.ReplayGainMode)
+        {
+            case ReplayGainMode.Off:
+                return double.NaN;
+            case ReplayGainMode.Album:
+                if (!double.IsNaN(song.ReplayGainAlbumGain)) return song.ReplayGainAlbumGain;
+                return song.ReplayGainTrackGain;   // 专辑增益缺失时回退曲目
+            default: // Track
+                if (!double.IsNaN(song.ReplayGainTrackGain)) return song.ReplayGainTrackGain;
+                return song.ReplayGainAlbumGain;
+        }
     }
 
     /// <summary>閲嶅缓闃熷垪灞曠ず椤癸紙闃熷垪鍐呭鍙樺寲鍚庤皟鐢級銆?/summary>
@@ -577,7 +588,7 @@ public partial class PlaybackService : ObservableObject
         // 跨曲音量一致：先为这首歌应用 ReplayGain（在 PlayChannel 里一次性乘到通道音量上）
         _engine.SetStreamGain(EffectiveReplayGain(song));
 
-        var url = music.GetStreamUrl(song.Id);
+        var url = !string.IsNullOrEmpty(song.DirectUrl) ? song.DirectUrl : music.GetStreamUrl(song.Id);
         // 网络/建流放到后台线程，避免阻塞 UI/调用线程（首播、慢网下极易卡 UI）；
         // 完成后经 UI 调度器回到主线程执行播放与状态更新，保证可观察属性的 UI 线程语义。
         var swTotal = System.Diagnostics.Stopwatch.StartNew();
@@ -732,7 +743,7 @@ public partial class PlaybackService : ObservableObject
             return;
 
         // 网络/建流放后台，避免阻塞 UI；完成后回填预载句柄（AdvanceTo 读取，若未就绪则退化为即时建流）
-        var url = music.GetStreamUrl(_queue[nextIndex].Id);
+        var url = !string.IsNullOrEmpty(_queue[nextIndex].DirectUrl) ? _queue[nextIndex].DirectUrl : music.GetStreamUrl(_queue[nextIndex].Id);
         _ = Task.Run(() =>
         {
             var ch = _engine.CreateStream(url);

@@ -49,18 +49,16 @@ sealed class Program
                     // 单文件(托管)模式下自动探测不可靠，这里显式告诉 CEF 去外置目录找。
                     var baseDir = AppContext.BaseDirectory;
                     var localesDir = ResolveLocalesDir(baseDir);
-                    LogInit($"--- CEF init start --- baseDir={baseDir} localesDir={localesDir}");
+                    // 数据目录（绿色版 = 包内 data\）可能还没建；CEF 缓存/日志要放这里，先确保存在。
+                    Directory.CreateDirectory(AppPaths.DataDirectory);
+                    LogInit($"--- CEF init start --- baseDir={baseDir} localesDir={localesDir} dataDir={AppPaths.DataDirectory}");
                     LogInit($"libcef exists={File.Exists(Path.Combine(baseDir, "libcef.dll"))} resources={File.Exists(Path.Combine(baseDir, "resources.pak"))} subprocess={File.Exists(Path.Combine(baseDir, "CefGlueBrowserProcess", "Xilium.CefGlue.BrowserProcess.exe"))}");
 
                     CefRuntimeLoader.Initialize(
                         new CefSettings
                         {
-                            RootCachePath = Path.Combine(
-                                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                                "subsonic-player", "cef-cache"),
-                            LogFile = Path.Combine(
-                                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                                "subsonic-player", "cef.log"),
+                            RootCachePath = Path.Combine(AppPaths.DataDirectory, "cef-cache"),
+                            LogFile = Path.Combine(AppPaths.DataDirectory, "cef.log"),
                             LogSeverity = CefLogSeverity.Info,
                             WindowlessRenderingEnabled = true,
                             // 深色背景，避免 OSR 页面加载前的白闪（与 OutSystems 一致）
@@ -115,8 +113,7 @@ sealed class Program
     {
         try
         {
-            var dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "subsonic-player");
+            var dir = AppPaths.DataDirectory;
             Directory.CreateDirectory(dir);
             File.AppendAllText(
                 Path.Combine(dir, "cef-init.log"),

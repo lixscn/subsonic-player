@@ -73,6 +73,30 @@ public interface IMusicService
     /// <summary>评分（1–5）。</summary>
     Task<bool> SetRatingAsync(string id, int rating, CancellationToken ct = default);
 
+    /// <summary>艺术家简介/图片/相似歌手（OpenSubsonic getArtistInfo2；不支持返回 null）。</summary>
+    Task<ArtistInfo?> GetArtistInfoAsync(string artistId, CancellationToken ct = default);
+
+    /// <summary>艺术家热门歌曲（getTopSongs；不支持返回空列表）。</summary>
+    Task<List<Song>> GetTopSongsAsync(string artistName, int count = 20, CancellationToken ct = default);
+
+    /// <summary>专辑介绍/备注（getAlbumInfo2 notes；不支持返回 null）。</summary>
+    Task<string?> GetAlbumNotesAsync(string albumId, CancellationToken ct = default);
+
+    /// <summary>互联网电台列表（getInternetRadioStations；不支持返回空列表）。</summary>
+    Task<List<RadioStation>> GetInternetRadioStationsAsync(CancellationToken ct = default);
+
+    /// <summary>新建互联网电台（createInternetRadioStation；不支持返回 false）。</summary>
+    Task<bool> CreateInternetRadioStationAsync(string name, string streamUrl, string? homePageUrl = null, CancellationToken ct = default);
+
+    /// <summary>修改互联网电台（updateInternetRadioStation；不支持返回 false）。</summary>
+    Task<bool> UpdateInternetRadioStationAsync(string id, string name, string streamUrl, string? homePageUrl = null, CancellationToken ct = default);
+
+    /// <summary>删除互联网电台（deleteInternetRadioStation；不支持返回 false）。</summary>
+    Task<bool> DeleteInternetRadioStationAsync(string id, CancellationToken ct = default);
+
+    /// <summary>其他客户端正在播放（getNowPlaying；不支持返回空列表）。</summary>
+    Task<List<NowPlaying>> GetNowPlayingAsync(CancellationToken ct = default);
+
     /// <summary>获取歌词（返回 null 表示服务端不支持或无歌词）。</summary>
     Task<Lyrics?> GetLyricsAsync(string artist, string title, string? songId = null, CancellationToken ct = default);
 

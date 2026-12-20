@@ -66,7 +66,7 @@
 
 11. **双击播放 ×2**：播放动作绑在 `click` 上，而鼠标双击会触发两次 `click` → 同一首连续加载两次。**修复：`playOnce(key,fn)` 400ms 去重**（同一 key 窗口内只执行一次），包裹所有 `click` 播放入口（song-row / album 播放按钮 / 章节 play-all / 书签 / 队列项）。注意 Windows 系统双击判定默认上限 ~500ms，去重窗口取 400ms 才可靠。
 
-12. 12.5. **搜索框用不了输入法（中文打不出字）**：CefGlue.Avalonia 的 `AvaloniaCefBrowser` **不实现/不注册 IME client**，Avalonia 11 里 `TopLevel.TextInputMethod`/`SetClient` 是 internal，底层是 Windows TSF 输入法从未被激活 → 中文/日文/韩文输入法组合事件不路由到 CEF，搜索框只能打英文数字。**修复**：① 子类 `ImeAvaloniaCefBrowser : AvaloniaCefBrowser`，在 `OnGotFocus/OnLostFocus` 里通过 `RaiseEvent(InputElement.TextInputMethodClientRequestedEvent)`（`TextInputMethodClientRequestedEventArgs.Client` 填/清 `ImeTextInputMethodClient`）向顶层输入法**申请成为 client**；② `ImeTextInputMethodClient : Avalonia.Input.TextInput.TextInputMethodClient`（**注意：此 Avalonia 版本没有 `ITextInputMethodClient` 接口，只有抽象类**），`SupportsPreedit=true`，`SetPreeditText` 转发到 `CefBrowserHost.ImeSetComposition(text, 1, underline, range, range)`、`RequestReset`→`ImeCancelComposition`；提交文本走控件自带 `TextInput` 事件（基类已转发）插入。**注意**：`UnderlyingBrowser` 是 protected（子类可访问），`CefBrowserHost` IME 签名：`ImeSetComposition(string text, int underlinesCount, CefCompositionUnderline underlines, CefRange replacementRange, CefRange selectionRange)`、`ImeCancelComposition()`、`ImeCommitText(...)`、`ImeFinishComposingText(bool)`；`TopLevel.GetTopLevel(Visual)`/`TopLevel.TextInputMethod` 在本版本**不是 public**，故用路由事件法。**无法用 CDP 验证真实输入法**（`Input.insertText` 直插渲染层、绕过 TSF），只能验证不回归；真机仍需用户输一个汉字确认。**教训：CEF OSR 的 IME 必须用 Avalonia 的 TextInputMethodClient 机制把输入法挂到控件上，默认控件不做这件事。**
+12. 12.5. **搜索框用不了输入法（中文打不出字）**：CefGlue.Avalonia 的 `AvaloniaCefBrowser` **不实现/不注册 IME client**，Windows TSF 输入法从未被激活 → 中文/日文/韩文输入法组合事件不路由到 CEF，搜索框只能打英文数字。**正确修法（2026-11 纠正，旧结论是错的）**：Avalonia 的 `TextInputMethodManager`（`Input/TextInput/InputMethodManager.cs`，内部类）在**焦点变化时自己 raise** `InputElement.TextInputMethodClientRequestedEvent`（Tunnel|Bubble），然后读 `e.Client` 交给平台输入法。所以控件要做的是**订阅该事件并设置 `e.Client`**，而**不是**自己 `RaiseEvent`（旧实现手动 raise、没人消费 ⇒ 完全无效，这正是"之前改了还是不行"的根因）。实现：① `ImeAvaloniaCefBrowser : AvaloniaCefBrowser` 构造里 `AddHandler(TextInputMethodClientRequestedEvent, (s,e)=> e.Client = _imeClient)`；② `ImeTextInputMethodClient : Avalonia.Input.TextInput.TextInputMethodClient`（此版本只有抽象类，没有 `ITextInputMethodClient` 接口），`SupportsPreedit=true`，`SetPreeditText` → `CefBrowserHost.ImeSetComposition(...)`，`RequestReset`→`ImeCancelComposition`，`CursorRectangle` 用最近一次 `PointerPressed` 位置（候选窗不再飘到左上角）；提交文本走基类 `TextInput`→char 事件。**注意**：`TopLevel.TextInputMethod` 在本版本**不是 public**（直接调用编译失败），但**不需要**它——走事件即可；`UnderlyingBrowser` 是 protected。**验证**：CDP 调 `Bridge.invoke('focusBrowser')` 后 `ime.log` 出现 `TextInputMethodClientRequested handled` 即证明 client 已注册（真实 TSF 组合仍需真机输一个汉字确认）。**教训：Avalonia IME 的事件是"平台 raise、控件处理"，别搞反。** **补充（IME 参数的正确姿势，2026-11 实测逐步纠正）**：`ImeSetComposition` 的 `replacementRange` 在 Windows 上会被当成"**文档里要替换的既有文本范围**"，**必须传 `new CefRange(-1,-1)`**（CEF 的 `InvalidRange()`；CefGlue **没有** `CefRange.InvalidRange` 静态成员）。传 `(0, N)` 会把光标前已提交的字一起替换/吞掉 ⇒ **永远只剩一个字**；传 `(0, 上一次组合长度)` 会在组合更新时把已提交文本当成替换目标 ⇒ **光标跳到最前面**。`selectionRange` 传 `(组合长度, 组合长度)`（组合末尾的空选区，光标在词尾）。提交用 `host.ImeCommitText(text, new CefRange(-1,-1), 0)`，并 `e.Handled = true` 跳过基类 char 事件；`SetPreeditText(null)` 且组合长度 > 0 时，先标 `PendingCommit`、**延迟一个事件循环再 cancel**（区分提交与 Esc）。
 
 **OSR 下原生 `<select>` 弹窗不渲染（顶栏服务器下拉"打不开列表"）**：CEF 离屏渲染（WindowlessRenderingEnabled）时，原生 `<select><option>` 的**展开弹窗列表不会绘制**——DOM 里有 option、选中文本也正常显示，但点"▼"后弹窗空白/无反应。**修复：改用自绘 `<div>` 下拉**（与主题菜单 `#themeMenu` 同模式：`.service-select-wrap` = 按钮 + `data-open` 菜单，`renderServices` 填充 `.service-item` 按钮，点击调 `switchService`）。诊断法：CEF 远程调试（`--remote-debugging-port=9333`，用后移除）+ `Input.dispatchMouseEvent`/`Runtime.evaluate` 点开看 `data-open` 与 `display`。**教训：OSR 里凡是"点出列表"的原生控件（select/input 下拉），都要换成自绘 div 才可靠**——设置弹窗里的 `svcType`/`themeSelect` 也是原生 select，同属此坑，后续按需改。
 
@@ -245,6 +245,11 @@
 ### 当前可运行的部署
 - **单文件版**：`D:\tools\SubsonicPlayer-single\`，`SubsonicPlayer.exe`（~253MB，全部应用托管代码 + .NET 运行时），CEF 原生（libcef.dll/resources.pak/icudtl.dat/snapshot/chrome_*.pak/locales\*.pak/CefGlueBrowserProcess）与 BASS（`lib\`）全外置。
 - 旧的非单文件自包含 `D:\tools\SubsonicPlayer` **已删除**（单文件是现行方案）。
+- **绿色版（便携）数据目录**：exe 同目录有 `portable.flag` 或 `data\` 时，全部数据（settings.json/secret.key/library.db/cover-cache/cef-cache/日志）落在 `<exe>\data\`，配置随包走；否则回退 `%APPDATA%\subsonic-player`。统一由 `Core/Services/AppPaths.cs` 解析（**别再在各处硬编码 `%APPDATA%\subsonic-player`**）。`publish-singlefile.ps1 -Portable` 生成标记；重打包会保留 `data\`；下载 zip 会跳过 `data\`/`portable.flag`（防泄漏凭据）。`D:\tools\SubsonicPlayer-single` 现已设为此模式。
+- **2026-10-10 桌面端补齐**（原 PLAN 里「引擎/服务端有、UI 没接」的部分）：新增歌曲**右键菜单**（播放/下一首/入队/收藏/评分/查看专辑·艺术家/找相似/加入歌单/下载/分享）、**5 星评分**（行内 + 菜单）、**歌单管理**（新建/重命名/删除/加歌/移除）、**队列云端同步**（队列面板 ☁↑/☁↓）、**互联网电台页**（`getInternetRadioStations`，直连流用 `Song.DirectUrl`）、**在线页**（`getNowPlaying` 其他客户端）、**艺术家简介/相似歌手/热门歌曲**（`getArtistInfo2`+`getTopSongs`，静默加载）、**专辑简介**（`getAlbumInfo2`）、**音效面板扩展**（DSP 混响/回声/合唱/压缩器 + 播放速度/音调 + 交叉淡入淡出 + 实时频谱）。新增 `IMusicService`：`GetArtistInfoAsync/GetTopSongsAsync/GetAlbumNotesAsync/GetInternetRadioStationsAsync/GetNowPlayingAsync`；`Song.Rating`/`Song.DirectUrl`；桥方法 `playNextJson/addSongToQueueJson2/setRatingForSong/createPlaylist/renamePlaylist/deletePlaylist/addSongToPlaylist/removeSongFromPlaylist/downloadSong/shareSong/deleteShare/saveQueueToCloud/restoreQueueFromCloud/getAudioExtra/setDspEnabled/setTempo/setPitch/setCrossfade/getSpectrum/playUrl`。CDP 实测：右键菜单/评分/音效面板/各新端点均正常。
+- **2026-10-10 收尾**：桌面端补 **ReplayGain 模式**（关/按曲目/按专辑，设置页；`AppSettings.ReplayGainMode`）、**自定义 EQ 预设**（保存当前/应用/删除，持久化到数据目录 `eq-presets.json`，`EqPresetStore`）、**全局快捷键自定义**（设置页捕获组合键 → `AppSettings.Hotkey*` → `GlobalHotkeyManager.ReRegister()`；解析见 `TryParse`，需含修饰键）。CDP 实测三处 UI 均正常。
+- **2026-10-10 发版**：安卓 **0.2.0 → 0.3.0**（`build.ps1` `$VersionName/$VersionCode`；新增下载/分享/电台/在线/艺术家简介/热门歌曲，直连流播放电台），APK 已同步官网 `downloads/`；官网 **Windows 包也重建**（含本轮桌面功能），`website/downloads/SubsonicPlayer-win-x64.zip`（~274.8MB）与 `website/dist/` 同步。Android SDK 装于 `D:\tools\Android\Sdk`、JDK17 于 `D:\tools\JDK\jdk-17`（用户环境变量已持久化）。
+- **2026-11 歌手分类（纯本地，零联网）**：歌手页新增「语种 × 类型」筛选（华语/欧美/日本/韩国/其他 × 男/女/组合/未知，带数量）。语种按名字字形（假名→日本、韩文→韩国、汉字→华语、拉丁→欧美），组合按名字关键词/分隔符；**性别无法本地推断，默认未知，hover 卡片右上角 ⋯ 手动标注**，持久化到数据目录 `artist-tags.json`（`ArtistTagStore`）。实现：`ArtistClassifier`、`ArtistTagStore`、`GetArtistsPage(page,pageSize,language,kind)`（全库过滤 + 分面计数，保留服务端 A-Z 分组）、桥方法 `setArtistClassification/getArtistClassification`。**按用户要求不引入 MusicBrainz/网易云等后台抓取**（客户端/安卓都不要再加网络型分类）。分页器同时改为 sticky 吸底，避免短窗口/滚动中途被内容区底边（与播放栏交界）裁掉。
 - CI 的 **Windows 构建已改单文件**（`publish-singlefile.ps1`）；Linux/macOS 仍非单文件（CEF 子进程修复只在 Windows 验证过）。
 - 构建脚本：`app/dotnet/publish-singlefile.ps1` / `.bat`（**必须 UTF-8 BOM**，否则 Windows PowerShell 5.1 中文注释乱码→解析错误→CI 失败）。
 
@@ -547,3 +552,39 @@ m4a 2804 / flac 791 / wav 559 / dsf 69 / mp3 56 / ape 20。
 
 **排查思路记一笔**：判断「能不能流式」要看**容器索引位置**，不要一上来就想转码；
 `atom_order()` 顺序读顶层 box（ftyp/free/mdat/moov）就能判定，不必依赖任何工具。
+
+## 2026-11-14 Android 端：蓝牙歌名/歌词 + 后台播放中断
+
+### AVRCP 没有歌词字段 → 借标题/专辑行（业界同做法）
+- Android 的蓝牙 AVRCP 只上报 **title / artist / album / duration** 等属性，**没有歌词字段**。
+  主流做法（AAMediaMate、Musixmatch 车机版）都是把「当前歌词行」塞进 AVRCP 的字段里滚动。
+- 实现：`PlaybackService` 里按 `Player.positionMs()` 用 `Lyrics.indexAt()` 取当前行，行变化时
+  重发一次 `MediaSession.setMetadata()`；模式由 `Settings.btLyricsMode()` 控制：
+  - `0` 关闭（默认，零额外流量）
+  - `1` 歌词放 **album**（保留歌名，绝大多数车机第二行显示它）
+  - `2` 歌词放 **title**、歌名挪到 **artist**（车机只读标题时用）
+- 同时写 `METADATA_KEY_DISPLAY_TITLE/DISPLAY_SUBTITLE/DISPLAY_DESCRIPTION`：
+  部分车机/蓝牙栈只认 DISPLAY_* 这组键，不同步会出现「显示的还是上一首/别的字段」。
+  服务端占位值（`未知艺术家/未知专辑/未知`）一律不发给蓝牙。
+- 歌词懒加载：只在模式非 0 时取当前曲（服务端 `getLyricsBySongId` → `getLyrics` →
+  LRCLIB/网易云兜底），按歌曲 id 缓存 8 首；不做批量预取，避免耗用户流量。
+- 歌词开头的「作词/作曲/监制/出品…」制作名单会被过滤，否则车机前 20 秒全是这些。
+
+### 两个真实的自伤 bug（都表现为「播放莫名停止」）
+1. **`startService` 而不是 `startForegroundService`**：Android 8+ 在后台/重连路径会被系统拒绝，
+   表现就是切歌或自动续播时「突然不播了」。所有起播入口已统一走 `ensureService()`（API 26+ 用 FGS）。
+   `PlaybackService.onCreate` 里先 `startForegroundCompat()` 再恢复队列/续播，消除 5 秒竞态。
+2. **`cleanText(s, null)` 把 null 当可变参数数组**：`for (String p : placeholders)` 直接 NPE，
+   服务一创建就崩（crash buffer 里连续 `Unable to create service ... NullPointerException`）。
+   变长参数没东西可传时要写 `cleanText(s)` 重载或 `(String[]) null`，**不能传裸 null**。
+
+### 网络抖动不再「3 次后放弃」
+- 断流重连第一轮先 `library.reconnectAlternate()` 换地址（切网后旧地址多半不可达），
+  仍失败则整段下载兜底（`downloadThenPlay`）；建流的网络类错误重试 3 次后同样走下载兜底。
+- 只有文件本身的问题（2/41/44/47）才自动跳过，网络错误绝不跳歌。
+
+### 验证方式（无头环境）
+- `dumpsys media_session` 看 `metadata: size=... description=歌名, 歌手 · 当前歌词行`
+- `/sdcard/Android/data/com.lixscn.subsonicplayer/files/logs/playback.log` 里搜 `蓝牙歌词`
+- `dumpsys activity services com.lixscn.subsonicplayer` 确认 `isForeground=true`
+- 车机实际显示仍需用户在真实蓝牙设备上确认；只读标题的车机切模式 2。

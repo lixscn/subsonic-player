@@ -210,8 +210,7 @@ public static class RecommendationService
     {
         try
         {
-            var dir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "subsonic-player");
+            var dir = AppPaths.DataDirectory;
             System.IO.Directory.CreateDirectory(dir);
             System.IO.File.AppendAllText(
                 System.IO.Path.Combine(dir, "rec.log"),

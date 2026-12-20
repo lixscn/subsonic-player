@@ -27,6 +27,14 @@ public partial class MainWindow : Window
         Opened += (_, _) => InitCef();
     }
 
+    /// <summary>设置里的快捷键变更后重新注册（CefUiBridge 调用）。</summary>
+    public void ReloadHotkeys()
+    {
+#if WINDOWS
+        _hotkeys.ReRegister();
+#endif
+    }
+
     private void InitCef()
     {
         if (_browser is not null)

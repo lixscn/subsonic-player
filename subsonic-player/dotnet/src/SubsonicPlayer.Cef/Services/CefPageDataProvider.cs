@@ -361,8 +361,7 @@ public sealed class CefPageDataProvider
     {
         try
         {
-            var dir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "subsonic-player");
+            var dir = AppPaths.DataDirectory;
             System.IO.Directory.CreateDirectory(dir);
             System.IO.File.AppendAllText(
                 System.IO.Path.Combine(dir, "provider.log"),
@@ -476,34 +475,87 @@ public sealed class CefPageDataProvider
         var album = await music.GetAlbumAsync(id);
         if (album is null) return null;
 
+        string? notes = null;
+        try { notes = await music.GetAlbumNotesAsync(id); } catch { /* 不支持则忽略 */ }
+
         return new
         {
             id = album.Id,
             name = album.Name,
             artist = album.Artist,
+            artistId = album.ArtistId,
             coverUrl = CoverFor(album.CoverArtId, 400),
             year = album.Year,
+            genre = album.Genre,
             songCount = album.SongCount,
             durationText = FormatTime(album.Duration),
             isFavorite = AppServices.Favorites.IsFavorite(album.Id),
+            notes = notes ?? "",
             songs = album.Songs.Select((s, i) => SongDto(s, i + 1)).ToArray(),
         };
     }
 
     // ============ 艺术家 ============
 
-    public async Task<object?> GetArtistsPage(int page, int pageSize = 100)
+    public async Task<object?> GetArtistsPage(int page, int pageSize = 100, string? language = null, string? kind = null)
     {
         var music = Music;
         if (music is null || !await EnsureConnectedAsync())
-            return new { artists = Array.Empty<object>(), groups = Array.Empty<object>(), status = "未配置/连接失败" };
+            return new
+            {
+                artists = Array.Empty<object>(),
+                groups = Array.Empty<object>(),
+                status = "未配置/连接失败",
+                facets = new { languages = new Dictionary<string, int>(), kinds = new Dictionary<string, int>() },
+            };
 
         var indexes = await GetArtistsCachedAsync();
+
+        // 本地分类（字形 + 关键词 + 手工标注），不联网。
+        var classified = indexes
+            .SelectMany(idx => idx.Artists)
+            .ToDictionary(a => a, a => Classify(a));
+
+        var hasLanguage = ArtistClassifier.TryParseLanguage(language, out var wantLanguage);
+        var hasKind = ArtistClassifier.TryParseKind(kind, out var wantKind);
+
+        bool Keep(Artist a)
+        {
+            var c = classified[a];
+            if (hasLanguage && c.Language != wantLanguage) return false;
+            if (hasKind && c.Kind != wantKind) return false;
+            return true;
+        }
+
+        // 分面计数：语种按全库算；类型按「当前语种筛选后」算（选中华语后能看到男/女/组合分布）。
+        var langCounts = new Dictionary<string, int>();
+        foreach (var l in new[] { ArtistLanguage.Chinese, ArtistLanguage.Western, ArtistLanguage.Japanese, ArtistLanguage.Korean, ArtistLanguage.Other })
+            langCounts[ArtistClassifier.ToKey(l)] = 0;
+        foreach (var c in classified.Values)
+            langCounts[ArtistClassifier.ToKey(c.Language)]++;
+
+        var kindCounts = new Dictionary<string, int>();
+        foreach (var k in new[] { ArtistKind.Male, ArtistKind.Female, ArtistKind.Group, ArtistKind.Unknown })
+            kindCounts[ArtistClassifier.ToKey(k)] = 0;
+        foreach (var kv in classified)
+        {
+            if (hasLanguage && kv.Value.Language != wantLanguage) continue;
+            kindCounts[ArtistClassifier.ToKey(kv.Value.Kind)]++;
+        }
+
+        // 过滤时保留服务端给的字母分组（中文歌手的拼音分组不会丢）。
+        var filteredIndexes = new List<ArtistIndex>();
+        foreach (var idx in indexes)
+        {
+            var kept = idx.Artists.Where(Keep).ToList();
+            if (kept.Count > 0)
+                filteredIndexes.Add(new ArtistIndex { Name = idx.Name, Artists = kept });
+        }
 
         // 分组导航：字母 + 起始偏移（供右侧 A-Z 快速跳转）
         var groups = new List<Dictionary<string, object?>>();
         var offset = 0;
-        foreach (var idx in indexes)
+        foreach (var idx in filteredIndexes)
         {
             groups.Add(new Dictionary<string, object?>
             {
@@ -513,15 +565,23 @@ public sealed class CefPageDataProvider
             offset += idx.Artists.Count;
         }
 
-        var artists = indexes
+        var artists = filteredIndexes
             .SelectMany(idx => idx.Artists)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(a => new Dictionary<string, object?>
+            .Select(a =>
             {
-                ["id"] = a.Id,
-                ["name"] = a.Name,
-                ["albumCount"] = a.AlbumCount,
+                var c = classified[a];
+                return new Dictionary<string, object?>
+                {
+                    ["id"] = a.Id,
+                    ["name"] = a.Name,
+                    ["albumCount"] = a.AlbumCount,
+                    ["language"] = ArtistClassifier.ToKey(c.Language),
+                    ["kind"] = ArtistClassifier.ToKey(c.Kind),
+                    ["languageLabel"] = ArtistClassifier.Label(c.Language),
+                    ["kindLabel"] = ArtistClassifier.Label(c.Kind),
+                };
             })
             .ToArray();
 
@@ -540,7 +600,23 @@ public sealed class CefPageDataProvider
             // 有了确切总页数也照样给 hasMore：分页器靠它决定「下一页」是不是灰的，
             // 少了这个字段最后一页的「下一页」会亮着，点进去是空页。
             hasMore = page < totalPages,
+            facets = new
+            {
+                languages = langCounts,
+                kinds = kindCounts,
+            },
         };
+    }
+
+    /// <summary>单个歌手的有效分类：手工标注优先，否则走本地自动识别。</summary>
+    private static (ArtistLanguage Language, ArtistKind Kind) Classify(Artist a)
+    {
+        var tag = ArtistTagStore.Get(a.Name);
+        var language = ArtistClassifier.TryParseLanguage(tag?.Language, out var l)
+            ? l : ArtistClassifier.DetectLanguage(a.Name);
+        var kind = ArtistClassifier.TryParseKind(tag?.Kind, out var k)
+            ? k : ArtistClassifier.DetectKind(a.Name);
+        return (language, kind);
     }
 
     /// <summary>
@@ -950,7 +1026,131 @@ public sealed class CefPageDataProvider
         };
     }
 
+    // ============ 艺术家扩展 / 电台 / 正在播放 / 歌单菜单 / 分享 ============
+
+    /// <summary>艺术家简介 + 相似歌手 + 热门歌曲（单独取，避免拖慢艺术家详情首屏）。</summary>
+    public async Task<object?> GetArtistExtra(string id, string name)
+    {
+        var music = Music;
+        if (music is null || !await EnsureConnectedAsync())
+            return new { biography = "", imageUrl = "", similarArtists = Array.Empty<object>(), topSongs = Array.Empty<object>() };
+
+        ArtistInfo? info = null;
+        List<Song> top = new();
+        try { info = await music.GetArtistInfoAsync(id); } catch { /* 不支持则忽略 */ }
+        try { top = await music.GetTopSongsAsync(name, 10); } catch { /* 不支持则忽略 */ }
+
+        return new
+        {
+            biography = info?.Biography ?? "",
+            imageUrl = info?.ImageUrl ?? "",
+            similarArtists = (info?.SimilarArtists ?? new List<Artist>())
+                .Where(a => !string.IsNullOrEmpty(a.Name))
+                .Select(a => new Dictionary<string, object?> { ["id"] = a.Id, ["name"] = a.Name })
+                .ToArray(),
+            topSongs = top.Select((s, i) => SongDto(s, i + 1)).ToArray(),
+        };
+    }
+
+    /// <summary>互联网电台列表（服务端不支持时 stations 为空）。</summary>
+    public async Task<object?> GetRadioStations()
+    {
+        var music = Music;
+        if (music is null || !await EnsureConnectedAsync())
+            return new { stations = Array.Empty<object>() };
+        List<RadioStation> stations;
+        try { stations = await music.GetInternetRadioStationsAsync(); }
+        catch { stations = new List<RadioStation>(); }
+        return new
+        {
+            stations = stations.Select(s => new Dictionary<string, object?>
+            {
+                ["id"] = s.Id,
+                ["name"] = s.Name,
+                ["streamUrl"] = s.StreamUrl,
+                ["homePageUrl"] = s.HomePageUrl,
+            }).ToArray(),
+        };
+    }
+
+    /// <summary>其他客户端正在播放（服务端不支持时返回空）。</summary>
+    public async Task<object?> GetNowPlaying()
+    {
+        var music = Music;
+        if (music is null || !await EnsureConnectedAsync())
+            return new { entries = Array.Empty<object>() };
+        List<NowPlaying> entries;
+        try { entries = await music.GetNowPlayingAsync(); }
+        catch { entries = new List<NowPlaying>(); }
+        return new
+        {
+            entries = entries.Select(e => new Dictionary<string, object?>
+            {
+                ["song"] = SongDto(e.Song, 1),
+                ["username"] = e.Username,
+                ["minutesAgo"] = e.MinutesAgo,
+                ["playerName"] = e.PlayerName,
+            }).ToArray(),
+        };
+    }
+
+    /// <summary>歌单精简列表（「加入歌单」菜单用）。</summary>
+    public async Task<object?> GetPlaylistsForMenu()
+    {
+        var music = Music;
+        if (music is null || !await EnsureConnectedAsync())
+            return new { playlists = Array.Empty<object>() };
+        var playlists = await GetPlaylistsCachedAsync();
+        return new
+        {
+            playlists = playlists.Select(p => new Dictionary<string, object?>
+            {
+                ["id"] = p.Id,
+                ["name"] = p.Name,
+                ["songCount"] = p.SongCount,
+            }).ToArray(),
+        };
+    }
+
+    /// <summary>已创建的分享链接列表。</summary>
+    public async Task<object?> GetShares()
+    {
+        var music = Music;
+        if (music is null || !await EnsureConnectedAsync())
+            return new { shares = Array.Empty<object>() };
+        List<Share> shares;
+        try { shares = await music.GetSharesAsync(); }
+        catch { shares = new List<Share>(); }
+        return new
+        {
+            shares = shares.Select(s => new Dictionary<string, object?>
+            {
+                ["id"] = s.Id,
+                ["url"] = s.Url,
+                ["description"] = s.Description,
+                ["visitCount"] = s.VisitCount,
+                ["songCount"] = s.Songs.Count,
+            }).ToArray(),
+        };
+    }
+
+    /// <summary>某首歌的相似歌曲（右键菜单「找相似」用）。</summary>
+    public async Task<object?> GetSimilarSongs(string songId, int count = 20)
+    {
+        var music = Music;
+        if (music is null || !await EnsureConnectedAsync())
+            return new { songs = Array.Empty<object>() };
+        List<Song> songs;
+        try { songs = await music.GetSimilarSongsAsync(songId, count); }
+        catch { songs = new List<Song>(); }
+        return new { songs = songs.Select((s, i) => SongDto(s, i + 1)).ToArray() };
+    }
+
+    /// <summary>清空曲库列表缓存（歌单/收藏等发生变更后调用）。</summary>
+    public void InvalidatePlaylists() => _playlistsCache.Clear();
+
     // ============ DTO ============
+
 
     private Dictionary<string, object?> SongDto(Song s, int index) => new()
     {
@@ -968,6 +1168,7 @@ public sealed class CefPageDataProvider
         ["coverArtId"] = s.CoverArtId,
         ["coverUrl"] = CoverFor(s.CoverArtId, 100),
         ["isFavorite"] = AppServices.Favorites.IsFavorite(s.Id),
+        ["rating"] = s.Rating,
     };
 
     private Dictionary<string, object?> AlbumDto(Album a) => new()

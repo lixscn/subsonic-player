@@ -24,12 +24,14 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.lixscn.subsonicplayer.R;
+import com.lixscn.subsonicplayer.MainActivity;
 import com.lixscn.subsonicplayer.core.Item;
 import com.lixscn.subsonicplayer.core.Library;
 import com.lixscn.subsonicplayer.core.SubsonicClient;
 import com.lixscn.subsonicplayer.ui.CircleCover;
 import com.lixscn.subsonicplayer.ui.CoverLoader;
 import com.lixscn.subsonicplayer.ui.ItemAdapter;
+import com.lixscn.subsonicplayer.ui.ListActions;
 import com.lixscn.subsonicplayer.ui.Menus;
 import com.lixscn.subsonicplayer.ui.Page;
 import com.lixscn.subsonicplayer.ui.Theme;
@@ -88,6 +90,43 @@ public class SearchPage extends Page {
     private String currentQuery = "";
     private boolean destroyed;
 
+    private final MainActivity.SelectionActions selectionActions =
+            new MainActivity.SelectionActions() {
+                @Override
+                public void onSelectionAddToPlaylist() {
+                    if (adapter == null) return;
+                    final List<Item> sel = adapter.selectedItems();
+                    if (sel.isEmpty()) {
+                        act.toast("先点选歌曲");
+                        return;
+                    }
+                    Menus.addToPlaylist(act, sel, new Runnable() {
+                        @Override
+                        public void run() {
+                            exitSelection();
+                        }
+                    });
+                }
+
+                @Override
+                public void onSelectionAddToQueue() {
+                    if (adapter == null) return;
+                    List<Item> sel = adapter.selectedItems();
+                    if (sel.isEmpty()) {
+                        act.toast("先点选歌曲");
+                        return;
+                    }
+                    player.append(sel);
+                    act.toast("已加入播放队列 " + sel.size() + " 首");
+                    exitSelection();
+                }
+
+                @Override
+                public void onSelectionCancel() {
+                    exitSelection();
+                }
+            };
+
     /** 防抖任务：执行时再取输入框内容，天然只保留最后一次 */
     private final Runnable debounce = new Runnable() {
         @Override
@@ -145,7 +184,20 @@ public class SearchPage extends Page {
 
             @Override
             public void onItemMore(Item item, int position, View anchor) {
-                Menus.song(act, item);
+                Menus.song(act, item, songs, "搜索结果");
+            }
+
+            @Override
+            public boolean onItemLongPress(Item item, int position) {
+                if (item == null || item.kind != Item.SONG) return false;
+                enterSelection(item);
+                return true;
+            }
+
+            @Override
+            public void onSelectionChanged(int count) {
+                if (count <= 0) act.hideSelectionBar();
+                else act.showSelectionBar(count, selectionActions);
             }
         });
         list.setAdapter(adapter);
@@ -153,7 +205,12 @@ public class SearchPage extends Page {
         watchPlaying(new Runnable() {
             @Override
             public void run() {
-                if (adapter != null) adapter.notifyDataSetChanged();
+                if (adapter == null) return;
+                adapter.notifyDataSetChanged();
+                if (isShown() && !adapter.isSelectionMode()) {
+                    resetFollowPlaying();
+                    followPlaying(list, songs, list.getHeaderViewsCount(), true);
+                }
             }
         });
         // ItemAdapter 的行自己处理点击，行数很少时部分机型仍会把长按交给 ListView，兜一层
@@ -162,7 +219,7 @@ public class SearchPage extends Page {
             public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
                 int index = position - list.getHeaderViewsCount();
                 if (index >= 0 && index < songs.size()) {
-                    Menus.song(act, songs.get(index));
+                    enterSelection(songs.get(index));
                     return true;
                 }
                 return false;
@@ -340,11 +397,30 @@ public class SearchPage extends Page {
     }
 
     private void clearResults() {
+        exitSelection();
         songs.clear();
         if (adapter != null) adapter.notifyDataSetChanged();
         if (artistsBox != null) artistsBox.removeAllViews();
         if (albumsBox != null) albumsBox.removeAllViews();
         if (songsBox != null) songsBox.removeAllViews();
+    }
+
+    // ---------------- 多选 ----------------
+
+    private void enterSelection(Item first) {
+        if (adapter == null) return;
+        adapter.setSelectionMode(true);
+        adapter.toggleSelection(first);
+        adapter.notifyDataSetChanged();
+        act.showSelectionBar(adapter.selectedCount(), selectionActions);
+    }
+
+    private void exitSelection() {
+        if (adapter != null) {
+            adapter.setSelectionMode(false);
+            adapter.notifyDataSetChanged();
+        }
+        act.hideSelectionBar();
     }
 
     // ---------------- 渲染 ----------------
@@ -356,7 +432,25 @@ public class SearchPage extends Page {
 
         if (!r.artists.isEmpty()) artistsBox.addView(artistSection(r.artists));
         if (!r.albums.isEmpty()) albumsBox.addView(albumSection(r.albums));
-        if (!songs.isEmpty()) songsBox.addView(sectionTitle("歌曲", songs.size() + " 首"));
+        if (!songs.isEmpty()) {
+            songsBox.addView(sectionTitle("歌曲", songs.size() + " 首"));
+            songsBox.addView(ListActions.build(act, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (songs.isEmpty()) act.toast("没有可添加的歌曲");
+                    else Menus.addToPlaylist(act, songs);
+                }
+            }, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (songs.isEmpty()) act.toast("没有可添加的歌曲");
+                    else {
+                        player.append(songs);
+                        act.toast("已加入播放队列 " + songs.size() + " 首");
+                    }
+                }
+            }));
+        }
 
         showList();
         list.setSelection(0);
@@ -683,6 +777,14 @@ public class SearchPage extends Page {
     // ---------------- 生命周期 ----------------
 
     @Override
+    public void onResume() {
+        if (adapter != null && !adapter.isSelectionMode()) {
+            resetFollowPlaying();
+            followPlaying(list, songs, list.getHeaderViewsCount(), true);
+        }
+    }
+
+    @Override
     public boolean onBack() {
         if (query().length() > 0) {
             // 先清关键词回到初始态，再按一次才退出/切 Tab（afterTextChanged 里会刷新界面）
@@ -695,6 +797,7 @@ public class SearchPage extends Page {
     @Override
     public void onDestroy() {
         destroyed = true;
+        if (adapter != null && adapter.isSelectionMode()) act.hideSelectionBar();
         unwatchPlaying();
         token++;
         handler.removeCallbacks(debounce);

@@ -61,6 +61,17 @@ public enum NetworkQuality
     Low,
 }
 
+/// <summary>ReplayGain 音量均衡模式。</summary>
+public enum ReplayGainMode
+{
+    /// <summary>关闭。</summary>
+    Off,
+    /// <summary>按曲目增益（缺失时回退专辑增益）。</summary>
+    Track,
+    /// <summary>按专辑增益（缺失时回退曲目增益）。</summary>
+    Album,
+}
+
 public class AppSettings
 {
     public List<MusicServiceConfig> Services { get; set; } = new();
@@ -77,6 +88,14 @@ public class AppSettings
 
     /// <summary>音量平均（客户端按歌曲响度归一，服务器未提供 ReplayGain 时仍能拉平音量）。</summary>
     public bool VolumeNormalization { get; set; } = true;
+
+    /// <summary>ReplayGain 模式（关/按曲目/按专辑）。</summary>
+    public ReplayGainMode ReplayGainMode { get; set; } = ReplayGainMode.Track;
+
+    /// <summary>全局快捷键（如 "Ctrl+Alt+P" / "Ctrl+Alt+Right"；空串 = 不注册）。仅 Windows 生效。</summary>
+    public string HotkeyPlayPause { get; set; } = "Ctrl+Alt+P";
+    public string HotkeyNext { get; set; } = "Ctrl+Alt+Right";
+    public string HotkeyPrevious { get; set; } = "Ctrl+Alt+Left";
 
     /// <summary>当前主题 id（dark/light/forest/midnight/sunset/rose）。深浅只是其中两套主题。</summary>
     public string ThemeId { get; set; } = "dark";

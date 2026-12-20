@@ -16,6 +16,8 @@ public class Item {
     public static final int ARTIST = 2;
     public static final int PLAYLIST = 3;
     public static final int GENRE = 4;
+    /** 互联网电台（直连流地址，不经过服务端 stream 端点） */
+    public static final int RADIO = 5;
 
     public int kind = SONG;
 
@@ -47,6 +49,16 @@ public class Item {
     public String suffix = "";
     public String contentType = "";
     public String path = "";
+
+    /**
+     * 直连播放地址（互联网电台用）。
+     *
+     * <p>非空时 {@code Player} 会**直接用它**建流，而不再走服务端的 {@code stream?id=} 端点；
+     * 同时跳过 scrobble / 边播边存 / 预取这些「服务端歌曲」才有的逻辑。
+     */
+    public String streamUrl = "";
+    /** 电台官网地址（可空，仅用于展示/分享） */
+    public String homepageUrl = "";
 
     public boolean starred;
     public String starredAt = "";
@@ -87,6 +99,12 @@ public class Item {
     public static Item genre() {
         Item it = new Item();
         it.kind = GENRE;
+        return it;
+    }
+
+    public static Item radio() {
+        Item it = new Item();
+        it.kind = RADIO;
         return it;
     }
 

@@ -4,7 +4,7 @@ using System.IO;
 namespace SubsonicPlayer.Services;
 
 /// <summary>
-/// 轻量文件日志：写 <c>%APPDATA%\subsonic-player\&lt;name&gt;.log</c>。
+/// 轻量文件日志：写应用数据目录下的 <c>&lt;name&gt;.log</c>（绿色版在包内 data\，否则 <c>%APPDATA%\subsonic-player</c>）。
 ///
 /// <para>只为诊断「慢 / 不生效 / 到底走哪条线」这类问题存在：每次 Write 都独立开关文件，
 /// 失败静默（日志绝不能影响播放）。</para>
@@ -27,8 +27,7 @@ public static class AppLog
     {
         try
         {
-            var dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "subsonic-player");
+            var dir = AppPaths.DataDirectory;
             Directory.CreateDirectory(dir);
             File.AppendAllText(
                 Path.Combine(dir, fileName),

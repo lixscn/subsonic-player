@@ -83,3 +83,7 @@ powershell -File tools\gen-icons.ps1
 - 「最近播放」是本机记录（`sp_history`），不是服务端 scrobble 历史。
 - **服务端脏数据**：它对不认识的格式（APE/DSD 等）返回**空 `suffix`**，只在 `contentType` 里给对 MIME。
   所以判断格式一律走 `FormatSupport.suffixOf()`（内部已用 `contentType` 兜底），别直接读 `item.suffix`。
+- **蓝牙/车载歌词**：AVRCP 协议没有歌词字段，`PlaybackService` 的做法是把「当前歌词行」
+  写进 MediaSession 的 album（模式 1）或 title（模式 2），并同步写 `METADATA_KEY_DISPLAY_*`。
+  歌词只在模式非 0 时按需取当前曲（服务端 → LRCLIB/网易云兜底），不要改成预取/批量拉。
+  验证：`dumpsys media_session` 的 `description=` 会变成「歌名, 歌手 · 当前歌词行」。

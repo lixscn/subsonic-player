@@ -139,7 +139,9 @@ const NAV_ITEMS = [
     { key: 'favorites', label: '收藏', icon: '#i-heart-nav', group: '我的' },
     { key: 'history', label: '历史', icon: '#i-history' },
     { key: 'bookmarks', label: '书签', icon: '#i-bookmark' },
-    { key: 'search', label: '搜索', icon: '#i-search', group: '其它' },
+    { key: 'radio', label: '电台', icon: '#i-radio', group: '其它' },
+    { key: 'online', label: '在线', icon: '#i-now' },
+    { key: 'search', label: '搜索', icon: '#i-search' },
 ];
 
 let currentPage = 'discover';
@@ -150,7 +152,7 @@ const PAGE_IDS = {
     genres: 'pageGenres', genreDetail: 'pageGenreDetail',
     songs: 'pageSongs', artists: 'pageArtists', artistDetail: 'pageArtistDetail',
     favorites: 'pageFavorites', history: 'pageHistory', bookmarks: 'pageBookmarks',
-    nowPlaying: 'pageNowPlaying', placeholder: 'pagePlaceholder',
+    nowPlaying: 'pageNowPlaying', radio: 'pageRadio', online: 'pageOnline', placeholder: 'pagePlaceholder',
 };
 
 /// 沉浸页：整屏都是一张封面（正在播放 + 各详情页），底图几乎不压 —— 参考手机播放器的效果。
@@ -202,6 +204,8 @@ function navigate(key) {
         case 'favorites': loadFavorites(); break;
         case 'history': loadHistory(); break;
         case 'bookmarks': loadBookmarks(); break;
+        case 'radio': loadRadio(); break;
+        case 'online': loadOnline(); break;
         case 'nowPlaying':
             // 每次进入播放页都播放入场动画（重置 songId 标记）
             _lastNowPlayingSongId = '';
@@ -402,8 +406,21 @@ function songRowHtml(s, opts) {
         <span class="song-artist">${artist}</span>
         <span class="song-album">${esc(s.album || '')}</span>
         <span class="song-duration">${esc(s.durationText || '')}</span>
-        <button class="song-fav ${s.isFavorite ? 'active' : ''}" data-fav="${esc(s.id)}">${s.isFavorite ? '♥' : '♡'}</button>
+        <span class="song-actions">
+            <span class="song-stars" data-stars="${esc(s.id)}" title="评分">${ratingStarsHtml(s.rating)}</span>
+            <button class="song-fav ${s.isFavorite ? 'active' : ''}" data-fav="${esc(s.id)}">${s.isFavorite ? '♥' : '♡'}</button>
+            ${o.removePlaylist ? `<button class="song-remove" data-remove-pl="${esc(s.id)}" data-pl="${esc(o.removePlaylist)}" data-idx="${(s.index ?? 1) - 1}" title="从歌单移除">✕</button>` : ''}
+            <button class="song-more" data-more="${esc(s.id)}" title="更多操作"><svg class="ic" width="14" height="14"><use href="#i-more"/></svg></button>
+        </span>
     </div>`;
+}
+
+/// 5 星评分小部件（只读显示 + 可点，点由 #content 委托处理）。
+function ratingStarsHtml(rating) {
+    const r = rating | 0;
+    let h = '';
+    for (let i = 1; i <= 5; i++) h += `<span class="st${i <= r ? ' on' : ''}" data-star="${i}">★</span>`;
+    return h;
 }
 
 /// 从 song-row 收集完整歌曲对象数组（用于播放）。
@@ -773,9 +790,13 @@ async function openPlaylistDetail(id) {
             <div class="album-detail-meta">
                 <h1>${esc(p.name)}</h1>
                 <div class="sub">${esc(p.songCountText || '')}</div>
+                <div class="detail-actions">
+                    <button class="action" data-pl-rename="${esc(p.id)}">重命名</button>
+                    <button class="action" data-pl-delete="${esc(p.id)}">删除</button>
+                </div>
             </div>
         </div>
-        <div class="song-list">${(p.songs || []).map(songRowHtml).join('') || '<div class="status-line">暂无歌曲</div>'}</div>`;
+        <div class="song-list">${(p.songs || []).map(s => songRowHtml(s, { removePlaylist: p.id })).join('') || '<div class="status-line">暂无歌曲</div>'}</div>`;
     } catch (err) {
         body.innerHTML = `<div class="status-line">加载失败: ${esc(err.message)}</div>`;
     }
@@ -904,6 +925,7 @@ async function fetchSongsPage(page) {
 // 每页 100 位（C# GetArtistsPage 的默认 pageSize），A-Z 跳转靠它把 offset 换算成页号。
 const ARTIST_PAGE_SIZE = 100;
 let artistsPage = 1;
+let artistFilter = { language: '', kind: '' };
 
 async function loadArtists(page = 1) {
     artistsPage = page;
@@ -912,10 +934,12 @@ async function loadArtists(page = 1) {
     grid.innerHTML = skelGridHtml(8);
     pagerObserve('artists', page, 1, true);
     try {
-        const d = await Bridge.data('getArtistsPage', page);
+        const d = await Bridge.data('getArtistsPage', page, ARTIST_PAGE_SIZE, artistFilter.language, artistFilter.kind);
+        renderArtistFilters(d.facets || {});
         renderArtistGroups(d.groups || []);
         const artists = d.artists || [];
-        grid.innerHTML = artists.map(artistCardHtml).join('') || '<div class="status-line">暂无艺术家</div>';
+        grid.innerHTML = artists.map(artistCardHtml).join('')
+            || '<div class="status-line">没有符合当前分类的歌手</div>';
         // 艺术家索引是完整取回的 ⇒ C# 给的是**确切**总页数，分页器因此一次就能画全。
         pagerObserve('artists', page, artists.length, d.hasMore, d.totalPages);
         initArtistLazyLoad();
@@ -924,13 +948,45 @@ async function loadArtists(page = 1) {
     }
 }
 
+const ARTIST_LANG_FILTERS = [['', '全部'], ['chinese', '华语'], ['western', '欧美'], ['japanese', '日本'], ['korean', '韩国'], ['other', '其他']];
+const ARTIST_KIND_FILTERS = [['', '全部'], ['male', '男'], ['female', '女'], ['group', '组合'], ['unknown', '未知']];
+
+/// 渲染「语种 / 类型」筛选条（带数量，纯本地计数）。
+function renderArtistFilters(facets) {
+    const langCounts = facets.languages || {};
+    const kindCounts = facets.kinds || {};
+    const langHost = document.getElementById('artistLangFilters');
+    if (langHost) {
+        langHost.innerHTML = ARTIST_LANG_FILTERS.map(([k, label]) => {
+            const n = k && langCounts[k] != null ? langCounts[k] : null;
+            return `<button class="filter-chip${artistFilter.language === k ? ' active' : ''}" data-lang="${k}">${label}${n != null ? ` <span class="filter-count">${n}</span>` : ''}</button>`;
+        }).join('');
+    }
+    const kindHost = document.getElementById('artistKindFilters');
+    if (kindHost) {
+        kindHost.innerHTML = ARTIST_KIND_FILTERS.map(([k, label]) => {
+            const n = k && kindCounts[k] != null ? kindCounts[k] : null;
+            return `<button class="filter-chip${artistFilter.kind === k ? ' active' : ''}" data-kind="${k}">${label}${n != null ? ` <span class="filter-count">${n}</span>` : ''}</button>`;
+        }).join('');
+    }
+}
+
+function artistClassText(a) {
+    const lang = a.languageLabel || '';
+    const kind = a.kind === 'unknown' ? '' : (a.kindLabel || '');
+    return [lang, kind].filter(Boolean).join(' · ');
+}
+
 /// 渲染艺术家卡片 HTML（头像惰性加载：优先艺术家照片，无则用代表专辑封面）
 function artistCardHtml(a) {
+    const cls = artistClassText(a);
     return `
-        <div class="artist-card" data-artist-id="${esc(a.id)}">
+        <div class="artist-card" data-artist-id="${esc(a.id)}" data-artist-name="${esc(a.name)}">
+            <button class="artist-more" data-artist-classify="${esc(a.name)}" title="设置语种 / 类型">⋯</button>
             <div class="artist-avatar lazy-avatar" data-lazy-artist="${esc(a.id)}" data-artist-name="${esc(a.name)}" style="background:${artistColor(a.name)}">${esc(artistInitial(a.name))}</div>
             <div class="artist-name">${esc(a.name)}</div>
             <div class="artist-albums">${a.albumCount || 0} 张专辑</div>
+            ${cls ? `<div class="artist-class">${esc(cls)}</div>` : ''}
         </div>`;
 }
 
@@ -1053,10 +1109,11 @@ async function openArtistDetail(id, name) {
                 <div data-pager-host="artistSongs"></div>
               </div>`;
         body.innerHTML = `
-            <div class="album-detail-meta" style="margin-bottom:20px">
+            <div class="album-detail-meta" style="margin-bottom:12px">
                 <h1>${esc(a.name)}</h1>
                 <div class="sub">${a.albumCount || 0} 张专辑${songs.length ? ' · 共 ' + (a.songTotal || songs.length) + ' 首单曲' : ''}</div>
             </div>
+            <div id="artistExtra"></div>
             ${songsHtml}
             <div class="section">
                 <div class="section-header"><h2>专辑</h2></div>
@@ -1072,6 +1129,7 @@ async function openArtistDetail(id, name) {
             pagerMount('artistSongs');
         }
         markCurrentSong();
+        loadArtistExtra(id, a.name || name || '');
     } catch (err) {
         body.innerHTML = `<div class="status-line">加载失败: ${esc(err.message)}</div>`;
     }
@@ -1387,6 +1445,25 @@ document.getElementById('openSettingsBtn').addEventListener('click', openSetting
 
     // 全局委托：艺术家名字 / 专辑卡 / 歌曲行 / 播放列表 / 收藏按钮
     document.getElementById('content').addEventListener('click', async e => {
+        // 评分星 / 更多按钮 / 歌单操作：都排在"行"的点击语义之前
+        const starEl = e.target.closest('.song-stars .st');
+        if (starEl) { e.stopPropagation(); rateSong(starEl.closest('.song-stars').dataset.stars, parseInt(starEl.dataset.star, 10)); return; }
+        const moreBtn = e.target.closest('.song-more');
+        if (moreBtn) { e.stopPropagation(); const s = rowSong(moreBtn.closest('.song-row')); if (s) openSongMenu(s, moreBtn); return; }
+        const rmEl = e.target.closest('[data-remove-pl]');
+        if (rmEl) { e.stopPropagation(); removeFromPlaylist(rmEl.dataset.pl, parseInt(rmEl.dataset.idx, 10), rmEl.dataset.removePl); return; }
+        const plRename = e.target.closest('[data-pl-rename]');
+        if (plRename) { e.stopPropagation(); renamePlaylistFlow(plRename.dataset.plRename); return; }
+        const plDelete = e.target.closest('[data-pl-delete]');
+        if (plDelete) { e.stopPropagation(); deletePlaylistFlow(plDelete.dataset.plDelete); return; }
+        const radioPlay = e.target.closest('[data-radio-play]');
+        if (radioPlay) { e.stopPropagation(); const r = radioPlay.closest('.radio-row'); Bridge.invoke('playUrl', r.dataset.radioUrl, r.dataset.radioName); return; }
+        const radioEdit = e.target.closest('[data-radio-edit]');
+        if (radioEdit) { e.stopPropagation(); const st = radioStations.find(x => x.id === radioEdit.dataset.radioEdit); if (st) openRadioModal(st); return; }
+        const radioDel = e.target.closest('[data-radio-del]');
+        if (radioDel) { e.stopPropagation(); deleteRadioFlow(radioDel.dataset.radioDel); return; }
+        const radioNew = e.target.closest('[data-radio-new]');
+        if (radioNew) { e.stopPropagation(); openRadioModal(null); return; }
         // 分页器最先判断：它在列表末尾，但里面的按钮和"行"的点击语义完全不同。
         const pagerBtn = e.target.closest('[data-pager][data-page]');
         if (pagerBtn) {
@@ -1394,6 +1471,13 @@ document.getElementById('openSettingsBtn').addEventListener('click', openSetting
             pagerGo(pagerBtn.dataset.pager, parseInt(pagerBtn.dataset.page, 10));
             return;
         }
+        // 歌手页的筛选 / 分类按钮
+        const langChip = e.target.closest('[data-lang]');
+        if (langChip) { e.stopPropagation(); artistFilter.language = langChip.dataset.lang; loadArtists(1); return; }
+        const kindChip = e.target.closest('[data-kind]');
+        if (kindChip) { e.stopPropagation(); artistFilter.kind = kindChip.dataset.kind; loadArtists(1); return; }
+        const classifyBtn = e.target.closest('[data-artist-classify]');
+        if (classifyBtn) { e.stopPropagation(); openArtistClassModal(classifyBtn.dataset.artistClassify); return; }
         // ★ 艺术家名字排在最前面。它出现在专辑卡、歌曲行、专辑详情里，
         // 而那些容器本身也各有点击行为（开专辑、播这首）——先判断最内层的链接，
         // 否则点歌手名字会变成"打开这张专辑"或"播放这首"。
@@ -1451,6 +1535,42 @@ document.getElementById('openSettingsBtn').addEventListener('click', openSetting
             }
         }
     });
+
+    // 右键菜单（歌曲行）
+    document.getElementById('content').addEventListener('contextmenu', e => {
+        const row = e.target.closest('.song-row');
+        if (!row) return;
+        e.preventDefault();
+        const s = rowSong(row);
+        if (s) openSongMenu(s, null, e.clientX, e.clientY);
+    });
+    const ctxMenuEl = document.getElementById('ctxMenu');
+    if (ctxMenuEl) ctxMenuEl.addEventListener('click', onCtxMenuClick);
+    window.addEventListener('mousedown', e => {
+        const m = document.getElementById('ctxMenu');
+        if (m && m.style.display !== 'none' && !e.target.closest('#ctxMenu')) closeCtx();
+    }, true);
+    window.addEventListener('scroll', () => closeCtx(), true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCtx(); });
+
+    // 队列云端同步
+    const qSave = document.getElementById('queueCloudSave');
+    const qLoad = document.getElementById('queueCloudLoad');
+    if (qSave) qSave.addEventListener('click', () => Bridge.invoke('saveQueueToCloud'));
+    if (qLoad) qLoad.addEventListener('click', () => Bridge.invoke('restoreQueueFromCloud'));
+
+    // 新建歌单
+    const newPlBtn = document.getElementById('newPlaylistBtn');
+    if (newPlBtn) newPlBtn.addEventListener('click', createPlaylistFlow);
+
+    // 添加电台
+    const newRadioBtn = document.getElementById('newRadioBtn');
+    if (newRadioBtn) newRadioBtn.addEventListener('click', () => openRadioModal(null));
+
+    initPromptModal();
+    initRadioModal();
+    initHotkeySettings();
+    initArtistClassModal();
 }
 
 // ============ 搜索 ============
@@ -1613,6 +1733,8 @@ function initSettingsModalEvents() {
     // 音量平均开关：变更即持久化并应用到引擎
     const vn = document.getElementById('volNormToggle');
     if (vn) vn.addEventListener('change', () => Bridge.invoke('setVolumeNormalization', vn.checked));
+    const rgSel = document.getElementById('replayGainSelect');
+    if (rgSel) rgSel.addEventListener('change', () => Bridge.invoke('setReplayGainMode', rgSel.value));
     document.getElementById('svcSave').addEventListener('click', async () => {
         const id = _editingSvcId || 'svc_' + Date.now();
         await Bridge.invoke('saveService', id,
@@ -1646,6 +1768,7 @@ let sidePanelMode = 'queue'; // 'queue' | 'lyrics' | 'eq' | 'sleep'
 function closeSidePanel() {
     if (!sidePanelOpen) return;
     sidePanelOpen = false;
+    stopSpectrumPolling();
     const panel = document.getElementById('queuePanel');
     panel.style.right = '-340px';
     panel.style.visibility = 'hidden';
@@ -1674,7 +1797,7 @@ async function toggleLyricsPanel() {
 
 async function toggleEqPanel() {
     sidePanelMode = 'eq';
-    document.querySelector('#queuePanel h3').textContent = '均衡器';
+    document.querySelector('#queuePanel h3').textContent = '音效';
     await openSidePanel();
 }
 
@@ -1775,6 +1898,8 @@ async function renderEq() {
             body.querySelectorAll('.eq-preset-btn').forEach(b => b.classList.toggle('active', b.dataset.preset === matched));
         }
     }
+    await renderCustomPresets(body);
+    await renderAudioExtras(body);
 }
 
 /// 预设 gain 值（与 C# 一致，用于滑块位置回显）
@@ -1917,6 +2042,524 @@ function updateLyricHighlight() {
     }
 }
 
+// ============ 歌曲右键菜单 / 评分 / 歌单操作 / 电台 / 在线 / 音效扩展 ============
+
+function rowSong(row) {
+    if (!row || !row.dataset.song) return null;
+    try { return JSON.parse(decodeURIComponent(row.dataset.song)); } catch (e) { return null; }
+}
+
+let ctxSong = null;
+let ctxPos = { x: 60, y: 140 };
+
+function ctxItem(action, label, icon) {
+    return `<div class="ctx-item" data-ctx-action="${action}"><svg class="ic" width="15" height="15"><use href="#${icon}"/></svg><span>${label}</span></div>`;
+}
+
+function openSongMenu(song, anchorEl, x, y) {
+    if (!song) return;
+    ctxSong = song;
+    if (x != null && y != null) ctxPos = { x, y };
+    else if (anchorEl) { const r = anchorEl.getBoundingClientRect(); ctxPos = { x: r.left, y: r.bottom + 4 }; }
+
+    const menu = document.getElementById('ctxMenu');
+    let html = '';
+    html += ctxItem('play', '播放', 'i-now');
+    html += ctxItem('next', '下一首播放', 'i-queue');
+    html += ctxItem('queue', '加入队列', 'i-queue');
+    html += `<div class="ctx-sep"></div>`;
+    html += ctxItem('fav', song.isFavorite ? '取消收藏' : '收藏', 'i-heart');
+    html += `<div class="ctx-row"><span class="ctx-label">评分</span><span class="ctx-stars">`
+        + [1, 2, 3, 4, 5].map(i => `<span class="st${i <= (song.rating || 0) ? ' on' : ''}" data-ctx-star="${i}">★</span>`).join('')
+        + `<span class="ctx-clear" data-ctx-star="0">清除</span></span></div>`;
+    html += `<div class="ctx-sep"></div>`;
+    if (song.albumId) html += ctxItem('album', '查看专辑', 'i-album');
+    if (song.artistId) html += ctxItem('artist', '查看艺术家', 'i-artist');
+    html += ctxItem('similar', '找相似', 'i-now');
+    html += `<div class="ctx-sep"></div>`;
+    html += ctxItem('playlist', '加入歌单', 'i-list');
+    html += ctxItem('download', '下载', 'i-download');
+    html += ctxItem('share', '分享', 'i-share');
+    menu.innerHTML = html;
+    menu.style.display = 'block';
+    positionCtxAt(menu, ctxPos.x, ctxPos.y);
+}
+
+function positionCtxAt(menu, x, y) {
+    const mw = menu.offsetWidth || 190, mh = menu.offsetHeight || 280;
+    menu.style.left = Math.max(8, Math.min(x, window.innerWidth - mw - 8)) + 'px';
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - mh - 8)) + 'px';
+}
+
+function closeCtx() {
+    const m = document.getElementById('ctxMenu');
+    if (m) m.style.display = 'none';
+    ctxSong = null;
+}
+
+async function onCtxMenuClick(e) {
+    const back = e.target.closest('[data-ctx-back]');
+    if (back && ctxSong) { openSongMenu(ctxSong, null, ctxPos.x, ctxPos.y); return; }
+    const plItem = e.target.closest('[data-ctx-pl]');
+    if (plItem && ctxSong) { await Bridge.invoke('addSongToPlaylist', plItem.dataset.ctxPl, JSON.stringify(ctxSong)); closeCtx(); return; }
+    const star = e.target.closest('[data-ctx-star]');
+    if (star && ctxSong) {
+        const r = parseInt(star.dataset.ctxStar, 10);
+        rateSong(ctxSong.id, r);
+        document.querySelectorAll('#ctxMenu .ctx-stars .st').forEach(el => {
+            const n = parseInt(el.dataset.ctxStar, 10);
+            el.classList.toggle('on', n >= 1 && n <= r);
+        });
+        return;
+    }
+    const item = e.target.closest('[data-ctx-action]');
+    if (!item || !ctxSong) return;
+    const song = ctxSong;
+    switch (item.dataset.ctxAction) {
+        case 'play': playOnce('ctx:' + song.id, () => Bridge.invoke('playSongsJson', JSON.stringify([song]), 0)); closeCtx(); break;
+        case 'next': Bridge.invoke('playNextJson', JSON.stringify(song)); closeCtx(); break;
+        case 'queue': Bridge.invoke('addSongToQueueJson2', JSON.stringify(song)); closeCtx(); break;
+        case 'fav': Bridge.invoke('toggleFavoriteForSong', song.id); closeCtx(); break;
+        case 'album': closeCtx(); if (song.albumId) openAlbumDetail(song.albumId); break;
+        case 'artist': closeCtx(); if (song.artistId) openArtistDetail(song.artistId, song.artist); break;
+        case 'similar': closeCtx(); playSimilar(song); break;
+        case 'playlist': await showPlaylistPicker(); break;
+        case 'download': Bridge.invoke('downloadSong', JSON.stringify(song)); closeCtx(); break;
+        case 'share': Bridge.invoke('shareSong', JSON.stringify(song)); closeCtx(); break;
+    }
+}
+
+async function showPlaylistPicker() {
+    const menu = document.getElementById('ctxMenu');
+    let d = { playlists: [] };
+    try { d = await Bridge.dataQuiet('getPlaylistsForMenu'); } catch (e) { }
+    let html = `<div class="ctx-item ctx-back" data-ctx-back="1"><svg class="ic" width="14" height="14"><use href="#i-rightarrow"/></svg><span>返回</span></div><div class="ctx-sep"></div>`;
+    const ps = (d && d.playlists) || [];
+    html += ps.length
+        ? ps.map(p => `<div class="ctx-item" data-ctx-pl="${esc(p.id)}"><span>${esc(p.name)}</span><span class="ctx-dim">${p.songCount || 0}</span></div>`).join('')
+        : `<div class="ctx-dim" style="padding:8px 14px">暂无歌单，请到「歌单」页新建</div>`;
+    menu.innerHTML = html;
+}
+
+function rateSong(songId, rating) {
+    if (!songId) return;
+    Bridge.invoke('setRatingForSong', songId, rating).catch(() => { });
+    applyRatingToDom(songId, rating);
+    if (ctxSong && ctxSong.id === songId) ctxSong.rating = rating;
+}
+
+function applyRatingToDom(songId, rating) {
+    document.querySelectorAll(`.song-stars[data-stars="${cssEsc(songId)}"]`).forEach(host => {
+        host.querySelectorAll('.st').forEach(st => st.classList.toggle('on', parseInt(st.dataset.star, 10) <= rating));
+    });
+    for (const key of Object.keys(songsCache)) {
+        for (const s of (songsCache[key].songs || [])) if (s.id === songId) s.rating = rating;
+    }
+}
+
+function cssEsc(s) { return (window.CSS && CSS.escape) ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); }
+
+async function playSimilar(song) {
+    if (!song || !song.id) return;
+    navigate('search');
+    const body = document.getElementById('searchBody');
+    body.innerHTML = skelSongListHtml();
+    try {
+        const d = await Bridge.data('getSimilarSongs', song.id, 20);
+        body.innerHTML = `<div class="section"><div class="section-header"><h2>与《${esc(song.title)}》相似</h2>`
+            + `<button class="action" data-play-list="similar">播放全部</button></div>`
+            + `<div class="song-list">${(d.songs || []).map(s => songRowHtml(s)).join('') || '<div class="status-line">没有找到相似歌曲</div>'}</div></div>`;
+    } catch (err) {
+        body.innerHTML = `<div class="status-line">加载失败: ${esc(err.message)}</div>`;
+    }
+}
+
+// ---- 歌单操作 ----
+
+function invalidatePageCache(prefix) {
+    for (const k of Object.keys(pageCache)) if (k.startsWith(prefix + ':')) delete pageCache[k];
+}
+
+function refreshPlaylistsPage() {
+    invalidatePageCache('playlists');
+    const grid = document.getElementById('playlistsGrid');
+    if (grid) grid.innerHTML = '';
+    if (currentPage === 'playlists') loadPlaylists();
+}
+
+async function createPlaylistFlow() {
+    const name = await appPrompt('新建歌单', '新歌单');
+    if (!name) return;
+    const r = await Bridge.invoke('createPlaylist', name);
+    if (r && r.ok) refreshPlaylistsPage();
+    else showToast('新建歌单失败');
+}
+
+async function renamePlaylistFlow(id) {
+    const h = document.querySelector('#playlistDetailBody h1');
+    const name = await appPrompt('重命名歌单', h ? h.textContent : '');
+    if (!name) return;
+    await Bridge.invoke('renamePlaylist', id, name);
+    invalidatePageCache('playlists');
+    openPlaylistDetail(id);
+}
+
+async function deletePlaylistFlow(id) {
+    const ok = await appConfirm('删除歌单', '确定删除这个歌单？（服务器上的歌单也会一并删除）');
+    if (!ok) return;
+    await Bridge.invoke('deletePlaylist', id);
+    invalidatePageCache('playlists');
+    navigate('playlists');
+}
+
+async function removeFromPlaylist(playlistId, index) {
+    if (!playlistId || isNaN(index)) return;
+    await Bridge.invoke('removeSongFromPlaylist', playlistId, index);
+    openPlaylistDetail(playlistId);
+}
+
+// ---- 电台 / 在线 ----
+
+async function loadRadio() {
+    showPageWithTransition('radio');
+    const body = document.getElementById('radioList');
+    body.innerHTML = '<div class="status-line">加载中...</div>';
+    radioStations = [];
+    try {
+        const d = await Bridge.data('getRadioStations');
+        radioStations = d.stations || [];
+        body.innerHTML = radioStations.length
+            ? radioStations.map(s => `<div class="radio-row" data-radio-url="${esc(s.streamUrl)}" data-radio-name="${esc(s.name)}">
+                    <svg class="ic" width="18" height="18"><use href="#i-radio"/></svg>
+                    <span class="radio-name">${esc(s.name)}</span>
+                    <span class="radio-url">${esc(s.streamUrl)}</span>
+                    <button class="action" data-radio-play="1">播放</button>
+                    <span class="radio-actions">
+                        <button class="radio-icon-btn" data-radio-edit="${esc(s.id)}" title="编辑"><svg class="ic" width="15" height="15"><use href="#i-edit"/></svg></button>
+                        <button class="radio-icon-btn danger" data-radio-del="${esc(s.id)}" title="删除"><svg class="ic" width="15" height="15"><use href="#i-trash"/></svg></button>
+                    </span>
+                </div>`).join('')
+            : `<div class="radio-empty">
+                    <svg class="ic" width="34" height="34"><use href="#i-radio"/></svg>
+                    <div>还没有配置互联网电台</div>
+                    <button class="toolbar-btn" data-radio-new="1"><svg class="ic" width="14" height="14"><use href="#i-plus"/></svg><span>添加第一个电台</span></button>
+               </div>`;
+    } catch (err) {
+        body.innerHTML = `<div class="status-line">加载失败: ${esc(err.message)}</div>`;
+    }
+}
+
+// ---- 电台 添加 / 编辑 / 删除 ----
+
+let radioStations = [];
+let radioEditingId = '';
+
+function initRadioModal() {
+    const modal = document.getElementById('radioModal');
+    const close = () => { modal.style.display = 'none'; };
+    document.getElementById('radioClose').addEventListener('click', close);
+    document.getElementById('radioCancel').addEventListener('click', close);
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
+    document.getElementById('radioSave').addEventListener('click', saveRadio);
+}
+
+function openRadioModal(station) {
+    radioEditingId = station ? station.id : '';
+    document.getElementById('radioModalTitle').textContent = station ? '编辑电台' : '添加电台';
+    document.getElementById('radioName').value = station ? (station.name || '') : '';
+    document.getElementById('radioUrl').value = station ? (station.streamUrl || '') : '';
+    document.getElementById('radioHome').value = station ? (station.homePageUrl || '') : '';
+    document.getElementById('radioModal').style.display = 'flex';
+    setTimeout(() => { try { document.getElementById('radioName').focus(); } catch (e) { } }, 40);
+}
+
+async function saveRadio() {
+    const name = document.getElementById('radioName').value.trim();
+    const url = document.getElementById('radioUrl').value.trim();
+    const home = document.getElementById('radioHome').value.trim();
+    if (!name || !url) { showToast('名称和流地址必填'); return; }
+    const r = radioEditingId
+        ? await Bridge.invoke('updateRadioStation', radioEditingId, name, url, home)
+        : await Bridge.invoke('createRadioStation', name, url, home);
+    document.getElementById('radioModal').style.display = 'none';
+    if (r && r.ok) loadRadio(); else showToast('保存失败');
+}
+
+async function deleteRadioFlow(id) {
+    const ok = await appConfirm('删除电台', '确定删除这个电台？');
+    if (!ok) return;
+    await Bridge.invoke('deleteRadioStation', id);
+    loadRadio();
+}
+
+// ---- 全局快捷键设置 ----
+
+function initHotkeySettings() {
+    ['hkPlayPause', 'hkNext', 'hkPrevious'].forEach(id => {
+        const inp = document.getElementById(id);
+        if (!inp) return;
+        inp.addEventListener('keydown', e => {
+            e.preventDefault(); e.stopPropagation();
+            if (e.key === 'Escape') { inp.value = ''; saveHotkeys(); return; }
+            const mods = [];
+            if (e.ctrlKey) mods.push('Ctrl');
+            if (e.altKey) mods.push('Alt');
+            if (e.shiftKey) mods.push('Shift');
+            if (e.metaKey) mods.push('Win');
+            const k = normalizeHotkeyKey(e);
+            if (!k) return;
+            if (!mods.length) { showToast('快捷键需要包含 Ctrl / Alt / Shift / Win'); return; }
+            inp.value = mods.concat(k).join('+');
+            saveHotkeys();
+        });
+    });
+    const reset = document.getElementById('hkReset');
+    if (reset) reset.addEventListener('click', () => {
+        applyHotkeyValues({ playPause: 'Ctrl+Alt+P', next: 'Ctrl+Alt+Right', previous: 'Ctrl+Alt+Left' });
+        saveHotkeys();
+    });
+    Bridge.invoke('getHotkeys').then(v => { if (v) applyHotkeyValues(v); }).catch(() => { });
+}
+
+function applyHotkeyValues(v) {
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+    set('hkPlayPause', v.playPause);
+    set('hkNext', v.next);
+    set('hkPrevious', v.previous);
+}
+
+function normalizeHotkeyKey(e) {
+    const k = e.key;
+    if (k === 'Control' || k === 'Alt' || k === 'Shift' || k === 'Meta') return '';
+    if (/^[a-zA-Z]$/.test(k)) return k.toUpperCase();
+    if (/^[0-9]$/.test(k)) return k;
+    const map = { ' ': 'Space', 'ArrowLeft': 'Left', 'ArrowRight': 'Right', 'ArrowUp': 'Up', 'ArrowDown': 'Down', 'Enter': 'Enter', 'Tab': 'Tab', 'MediaPlayPause': 'MediaPlayPause', 'MediaTrackNext': 'MediaNext', 'MediaTrackPrevious': 'MediaPrev' };
+    if (map[k]) return map[k];
+    if (/^F([1-9]|1[0-2])$/.test(k)) return k.toUpperCase();
+    return '';
+}
+
+function saveHotkeys() {
+    const v = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+    Bridge.invoke('setHotkeys', v('hkPlayPause'), v('hkNext'), v('hkPrevious'));
+    showToast('快捷键已更新');
+}
+
+// ---- 歌手分类（纯本地标注） ----
+
+let _artistClassName = '';
+
+function initArtistClassModal() {
+    const modal = document.getElementById('artistClassModal');
+    if (!modal) return;
+    const close = () => { modal.style.display = 'none'; };
+    document.getElementById('artistClassClose').addEventListener('click', close);
+    document.getElementById('artistClassCancel').addEventListener('click', close);
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
+    document.getElementById('artistClassSave').addEventListener('click', saveArtistClass);
+}
+
+async function openArtistClassModal(name) {
+    _artistClassName = name || '';
+    document.getElementById('artistClassTitle').textContent = `歌手分类：${name || ''}`;
+    document.getElementById('artistLangSelect').value = '';
+    document.getElementById('artistKindSelect').value = '';
+    document.getElementById('artistClassModal').style.display = 'flex';
+    try {
+        const c = await Bridge.invoke('getArtistClassification', name);
+        if (c) {
+            document.getElementById('artistLangSelect').value = c.language || '';
+            document.getElementById('artistKindSelect').value = c.kind || '';
+        }
+    } catch (e) { /* 读取失败就按自动识别 */ }
+}
+
+async function saveArtistClass() {
+    if (!_artistClassName) return;
+    const language = document.getElementById('artistLangSelect').value;
+    const kind = document.getElementById('artistKindSelect').value;
+    // 两个都选「自动识别」= 清除手工标注
+    await Bridge.invoke('setArtistClassification', _artistClassName, language, kind);
+    document.getElementById('artistClassModal').style.display = 'none';
+    loadArtists(artistsPage);
+}
+
+
+async function loadOnline() {
+    showPageWithTransition('online');
+    const list = document.getElementById('onlineList');
+    list.innerHTML = skelSongListHtml();
+    try {
+        const d = await Bridge.data('getNowPlaying');
+        const entries = d.entries || [];
+        list.innerHTML = entries.length
+            ? entries.map(e => `<div class="song-row" data-song="${encodeURIComponent(JSON.stringify(e.song))}">
+                    <span class="song-index"><svg class="ic" width="14" height="14"><use href="#i-now"/></svg></span>
+                    <span class="song-cover-wrap no-cover"><svg class="cover-fb" width="18" height="18"><use href="#i-music"/></svg></span>
+                    <span class="song-title">${esc(e.song.title)}</span>
+                    <span class="song-artist">${esc(e.song.artist)}</span>
+                    <span class="song-album">${esc(e.playerName || e.username || '')}</span>
+                    <span class="song-duration">${e.minutesAgo != null ? e.minutesAgo + ' 分钟前' : ''}</span>
+                    <span class="song-actions"></span>
+                </div>`).join('')
+            : '<div class="status-line">当前没有其他客户端在播放</div>';
+    } catch (err) {
+        list.innerHTML = `<div class="status-line">加载失败: ${esc(err.message)}</div>`;
+    }
+}
+
+// ---- 通用输入 / 确认弹窗 ----
+
+let _promptResolve = null, _promptInputMode = true;
+
+function initPromptModal() {
+    const modal = document.getElementById('promptModal');
+    const input = document.getElementById('promptInput');
+    const finish = (val) => { modal.style.display = 'none'; const r = _promptResolve; _promptResolve = null; if (r) r(val); };
+    document.getElementById('promptOk').addEventListener('click', () => finish(_promptInputMode ? input.value.trim() : true));
+    document.getElementById('promptCancel').addEventListener('click', () => finish(null));
+    document.getElementById('promptClose').addEventListener('click', () => finish(null));
+    modal.addEventListener('click', e => { if (e.target === modal) finish(null); });
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(_promptInputMode ? input.value.trim() : true); }
+        if (e.key === 'Escape') { e.preventDefault(); finish(null); }
+    });
+}
+
+function appPrompt(title, defaultValue) {
+    return new Promise(resolve => {
+        _promptResolve = resolve; _promptInputMode = true;
+        document.getElementById('promptTitle').textContent = title;
+        const input = document.getElementById('promptInput');
+        input.style.display = ''; input.value = defaultValue || '';
+        document.getElementById('promptModal').style.display = 'flex';
+        setTimeout(() => { try { input.focus(); input.select(); } catch (e) { } }, 40);
+    });
+}
+
+function appConfirm(title, message) {
+    return new Promise(resolve => {
+        _promptResolve = resolve; _promptInputMode = false;
+        document.getElementById('promptTitle').textContent = title;
+        const input = document.getElementById('promptInput');
+        input.style.display = 'none'; input.value = message || '';
+        document.getElementById('promptModal').style.display = 'flex';
+    });
+}
+
+// ---- 音效扩展（DSP / 速度音调 / 频谱） ----
+
+let _spectrumTimer = null;
+
+function stopSpectrumPolling() {
+    if (_spectrumTimer) { clearInterval(_spectrumTimer); _spectrumTimer = null; }
+}
+
+async function renderCustomPresets(body) {
+    let list = [];
+    try { list = await Bridge.invoke('getEqPresets') || []; } catch (e) { }
+    if (!Array.isArray(list)) list = [];
+    const wrap = document.createElement('div');
+    wrap.className = 'eq-custom';
+    wrap.innerHTML = `<div class="audio-sub">自定义预设 <button class="eq-save-btn" id="eqSavePreset">保存当前</button></div>
+        <div class="eq-custom-list">${list.length
+            ? list.map(p => `<span class="eq-preset-btn custom" data-custom="${esc(p.name)}">${esc(p.name)}<span class="eq-del" data-del="${esc(p.name)}">✕</span></span>`).join('')
+            : '<span class="ctx-dim">（无，调好后点「保存当前」）</span>'}</div>`;
+    body.appendChild(wrap);
+
+    const saveBtn = wrap.querySelector('#eqSavePreset');
+    if (saveBtn) saveBtn.addEventListener('click', async () => {
+        const gains = [];
+        body.querySelectorAll('.eq-slider').forEach(s => gains.push(parseFloat(s.value)));
+        const name = await appPrompt('保存 EQ 预设', '');
+        if (!name) return;
+        await Bridge.invoke('saveEqPreset', name, gains);
+        renderEq();
+    });
+
+    wrap.querySelectorAll('[data-custom]').forEach(el => el.addEventListener('click', e => {
+        if (e.target.closest('[data-del]')) return;
+        const p = list.find(x => x.name === el.dataset.custom);
+        if (!p) return;
+        (p.gains || []).forEach((g, i) => {
+            const s = body.querySelector(`.eq-slider[data-band="${i}"]`);
+            if (s) { s.value = g; s.dispatchEvent(new Event('input')); }
+        });
+    }));
+    wrap.querySelectorAll('[data-del]').forEach(el => el.addEventListener('click', async e => {
+        e.stopPropagation();
+        const name = el.dataset.del;
+        const ok = await appConfirm('删除预设', `删除自定义预设「${name}」？`);
+        if (!ok) return;
+        await Bridge.invoke('deleteEqPreset', name);
+        renderEq();
+    }));
+}
+
+async function renderAudioExtras(body) {
+    let cur = {};
+    try { cur = await Bridge.invoke('getAudioExtra') || {}; } catch (e) { }
+    const on = v => v ? ' active' : '';
+    body.insertAdjacentHTML('beforeend', `
+        <div class="audio-extra">
+            <div class="audio-sub">音效（DSP）</div>
+            <div class="dsp-grid">
+                <button class="toggle-chip${on(cur.reverb)}" data-dsp="reverb">混响</button>
+                <button class="toggle-chip${on(cur.echo)}" data-dsp="echo">回声</button>
+                <button class="toggle-chip${on(cur.chorus)}" data-dsp="chorus">合唱</button>
+                <button class="toggle-chip${on(cur.compressor)}" data-dsp="compressor">压缩器</button>
+            </div>
+            <div class="audio-sub">播放速度 <span id="tempoVal">${(cur.tempo || 1).toFixed(2)}x</span></div>
+            <input type="range" class="audio-slider" id="tempoSlider" min="0.5" max="2" step="0.05" value="${cur.tempo || 1}">
+            <div class="audio-sub">音调 <span id="pitchVal">${cur.pitch || 0}</span> 半音</div>
+            <input type="range" class="audio-slider" id="pitchSlider" min="-12" max="12" step="1" value="${cur.pitch || 0}">
+            <div class="audio-sub">交叉淡入淡出 <span id="xfVal">${cur.crossfade || 0}</span> 秒</div>
+            <input type="range" class="audio-slider" id="xfSlider" min="0" max="15" step="1" value="${cur.crossfade || 0}">
+            <div class="audio-sub">频谱</div>
+            <div class="spectrum" id="spectrum"></div>
+        </div>`);
+
+    body.querySelectorAll('[data-dsp]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            btn.classList.toggle('active');
+            Bridge.invoke('setDspEnabled', btn.dataset.dsp, btn.classList.contains('active'));
+        });
+    });
+    const tempo = body.querySelector('#tempoSlider');
+    if (tempo) tempo.addEventListener('input', () => {
+        document.getElementById('tempoVal').textContent = parseFloat(tempo.value).toFixed(2) + 'x';
+        Bridge.invoke('setTempo', parseFloat(tempo.value));
+    });
+    const pitch = body.querySelector('#pitchSlider');
+    if (pitch) pitch.addEventListener('input', () => {
+        document.getElementById('pitchVal').textContent = pitch.value;
+        Bridge.invoke('setPitch', parseFloat(pitch.value));
+    });
+    const xf = body.querySelector('#xfSlider');
+    if (xf) xf.addEventListener('input', () => {
+        document.getElementById('xfVal').textContent = xf.value;
+        Bridge.invoke('setCrossfade', parseFloat(xf.value));
+    });
+
+    stopSpectrumPolling();
+    const spectrumEl = body.querySelector('#spectrum');
+    if (spectrumEl) {
+        const bars = [];
+        for (let i = 0; i < 32; i++) { const b = document.createElement('div'); b.className = 'spectrum-bar'; spectrumEl.appendChild(b); bars.push(b); }
+        _spectrumTimer = setInterval(async () => {
+            if (!sidePanelOpen || sidePanelMode !== 'eq' || !document.body.contains(spectrumEl)) { stopSpectrumPolling(); return; }
+            let arr = null;
+            try { arr = await Bridge.invoke('getSpectrum'); } catch (e) { return; }
+            if (!Array.isArray(arr) || !arr.length) return;
+            const step = Math.max(1, Math.floor(arr.length / bars.length));
+            for (let i = 0; i < bars.length; i++) {
+                const v = arr[Math.min(arr.length - 1, i * step)] || 0;
+                bars[i].style.height = Math.max(2, Math.min(100, v * 100)) + '%';
+            }
+        }, 90);
+    }
+}
+
 // ============ 初始化 ============
 async function init() {
     // 主题/强调色常量必须先初始化（TDZ：后续函数在被调用时会读到它们）
@@ -1959,6 +2602,8 @@ async function init() {
             // 音量平均开关初始值
             const vn = document.getElementById('volNormToggle');
             if (vn && typeof initial.volumeNormalization === 'boolean') vn.checked = initial.volumeNormalization;
+            const rgSel = document.getElementById('replayGainSelect');
+            if (rgSel && initial.replayGainMode) rgSel.value = initial.replayGainMode;
         }
     } catch (err) {
         console.error('获取初始状态失败:', err);
@@ -2148,6 +2793,12 @@ async function init() {
     });
 
     navigate(currentPage);
+
+    // 统一 toast（各操作的成功/失败提示）
+    StateBridge.on('toast', s => { if (s && s.text) showToast(s.text); });
+    StateBridge.on('ratingChanged', s => { if (s) applyRatingToDom(s.songId, s.rating); });
+    StateBridge.on('playlistsChanged', () => { refreshPlaylistsPage(); });
+    StateBridge.on('radioChanged', () => { if (currentPage === 'radio') loadRadio(); });
 
     // 无限滚动监听
     setupInfiniteScroll();

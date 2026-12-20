@@ -14,7 +14,9 @@
 param(
     [string]$TargetDir = 'D:\tools\SubsonicPlayer-single',
     [string]$Tfm = 'net10.0-windows10.0.19041.0',
-    [string]$Rid = 'win-x64'
+    [string]$Rid = 'win-x64',
+    # 绿色版（便携）：生成 <TargetDir>\data\ + portable.flag，服务器配置随包走；重打包不会清空已有 data\。
+    [switch]$Portable
 )
 $ErrorActionPreference = 'Stop'
 
@@ -28,6 +30,19 @@ Write-Host "== 托管单文件打包 ($Rid) ==" -ForegroundColor Cyan
 Stop-Process -Name SubsonicPlayer -Force -ErrorAction SilentlyContinue
 Stop-Process -Name 'Xilium.CefGlue.BrowserProcess' -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
+
+# 绿色版数据目录（data\ + portable.flag）随包保存，不能被清空步骤删掉：先挪到临时目录，发布完再放回。
+$portableData = Join-Path $TargetDir 'data'
+$portableFlag = Join-Path $TargetDir 'portable.flag'
+$keepRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('sp-keep-' + [Guid]::NewGuid().ToString('N'))
+$hadData = Test-Path $portableData
+$hadFlag = Test-Path $portableFlag
+if ($hadData -or $hadFlag) {
+    New-Item -ItemType Directory -Path $keepRoot -Force | Out-Null
+    if ($hadData) { Move-Item -LiteralPath $portableData -Destination (Join-Path $keepRoot 'data') -Force }
+    if ($hadFlag) { Move-Item -LiteralPath $portableFlag -Destination (Join-Path $keepRoot 'portable.flag') -Force }
+    Write-Host "  暂存绿色版数据：data=$hadData flag=$hadFlag" -ForegroundColor DarkGray
+}
 
 # 清空目标目录
 if (Test-Path $TargetDir) { Remove-Item $TargetDir -Recurse -Force }
@@ -81,3 +96,13 @@ if (-not (Test-Path "$locDst\en-US.pak")) { Write-Host "WARN 缺 locales\en-US.p
 Write-Host "`n完成：$TargetDir\SubsonicPlayer.exe" -ForegroundColor Green
 Write-Host "exe 大小： $([math]::Round((Get-Item $exe).Length/1MB,1)) MB" -ForegroundColor Green
 Write-Host "目录总大小： $([math]::Round((Get-ChildItem $TargetDir -Recurse -File | Measure-Object Length -Sum).Sum/1MB,1)) MB" -ForegroundColor Green
+
+# 放回绿色版数据目录；-Portable 时确保 data\ 与 portable.flag 存在（服务器配置随包走）
+if (Test-Path (Join-Path $keepRoot 'data')) { Move-Item -LiteralPath (Join-Path $keepRoot 'data') -Destination $portableData -Force }
+if (Test-Path (Join-Path $keepRoot 'portable.flag')) { Move-Item -LiteralPath (Join-Path $keepRoot 'portable.flag') -Destination $portableFlag -Force }
+if ($Portable) {
+    if (-not (Test-Path $portableData)) { New-Item -ItemType Directory -Path $portableData -Force | Out-Null }
+    if (-not (Test-Path $portableFlag)) { New-Item -ItemType File -Path $portableFlag -Force | Out-Null }
+    Write-Host "绿色版（便携）：数据目录 $portableData（服务器配置随包走）" -ForegroundColor Green
+}
+if (Test-Path $keepRoot) { Remove-Item $keepRoot -Recurse -Force -ErrorAction SilentlyContinue }
