@@ -159,24 +159,55 @@ public class SubsonicClient
 
     private readonly AsyncLocal<int> _retryDepth = new();
 
+    /// <summary>
+    /// 只读端点的重试预算（不含第一次请求）。这些请求重复发送不会改变服务端状态，响应流中途断开时
+    /// 多给两次机会；写操作仍然只重试一次，避免「请求已生效但响应丢失」时重复创建/修改。
+    /// </summary>
+    private const int ReadRetryCount = 2;
+
+    private static readonly HashSet<string> ReadOnlyEndpoints = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ping", "search3",
+        "getAlbum", "getAlbumInfo2", "getAlbumList2", "getArtist", "getArtistInfo2", "getArtists",
+        "getBookmarks", "getGenres", "getInternetRadioStations", "getLyrics", "getLyricsBySongId",
+        "getNowPlaying", "getPlaylist", "getPlaylists", "getPlayQueue", "getRandomSongs", "getShares",
+        "getSimilarSongs2", "getSongsByGenre", "getStarred", "getTopSongs",
+    };
+
     private async Task<XDocument> GetXmlAsync(string endpoint, IReadOnlyDictionary<string, string>? extra = null, CancellationToken ct = default)
     {
-        try
+        // 2026-12-20：Windows 实机日志里 getArtistsPage 在启动/切换线路时遇到
+        // HttpRequestException → HttpIOException「The response ended prematurely (ResponseEnded)」，
+        // 老逻辑立刻重连只再试一次，第二次同样断流就把错误直接抛给了界面（歌手页加载失败）。
+        // 现在只读请求在同一个 catch 循环里最多再给两次机会（300ms / 600ms 退避），每次重试前
+        // 重新探测可达地址；写请求维持一次重试不变。_retryDepth 仍防 ConnectAsync→Ping 递归。
+        var maxRetries = ReadOnlyEndpoints.Contains(endpoint) ? ReadRetryCount : 1;
+        for (var retry = 0; ; retry++)
         {
-            return await GetXmlOnceAsync(endpoint, extra, ct);
-        }
-        catch (Exception ex) when (IsTransient(ex) && !ct.IsCancellationRequested && _retryDepth.Value < 1)
-        {
-            // 断线/网络错误（非服务器返回错误码）：先重新连接（重选可达地址），再重试一次。
-            // _retryDepth 用 AsyncLocal 防止 ConnectAsync→Ping→GetXmlAsync 递归。
-            _retryDepth.Value++;
             try
             {
-                if (await ConnectAsync())
-                    return await GetXmlOnceAsync(endpoint, extra, ct);
+                var doc = await GetXmlOnceAsync(endpoint, extra, ct);
+                if (retry > 0)
+                    AppLog.Network($"请求 {endpoint} 重连后恢复（第 {retry} 次重试成功）");
+                return doc;
             }
-            finally { _retryDepth.Value--; }
-            throw;
+            catch (Exception ex) when (IsTransient(ex) && !ct.IsCancellationRequested && _retryDepth.Value < 1 && retry < maxRetries)
+            {
+                var delayMs = 300 * (retry + 1);
+                AppLog.Network($"请求 {endpoint} 响应中断（{ex.GetType().Name}），{delayMs}ms 后重连重试 {retry + 1}/{maxRetries}");
+                await Task.Delay(delayMs, ct);
+
+                _retryDepth.Value++;
+                bool connected;
+                try
+                {
+                    connected = await ConnectAsync();
+                }
+                finally { _retryDepth.Value--; }
+                if (!connected)
+                    throw;   // 两条线路都不可达：保留原始异常，不在同一次调用里反复空等
+                // 循环顶部用重新选定的地址再发一次请求
+            }
         }
     }
 
