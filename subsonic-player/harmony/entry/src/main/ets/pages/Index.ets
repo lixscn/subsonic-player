@@ -102,7 +102,29 @@ struct Index {
       if (saved !== null) {
         this.applyConfigToForm(saved);
         this.loadedConfig = true;
+        // 等待首帧完成后再发起网络请求，避免冷启动时 NetworkKit 尚未就绪的首次探测被丢弃。
+        await new Promise<void>((resolve) => {
+          setTimeout(() => {
+            resolve();
+          }, 500);
+        });
         await this.connectAndLoad();
+        // 首次探测失败时重建 ApiClient 并重新读取持久化配置；不复用可能处于异常状态的原生 HTTP 实例。
+        for (let attempt: number = 0; attempt < 4 && !this.connected; attempt++) {
+          await new Promise<void>((resolve) => {
+            setTimeout(() => {
+              resolve();
+            }, 1500);
+          });
+          const freshApi: ApiClient = new ApiClient();
+          this.api = freshApi;
+          playerController.setApi(freshApi);
+          const freshConfig: ServerConfig | null = await ConfigStore.load(this.ctx);
+          if (freshConfig !== null) {
+            this.applyConfigToForm(freshConfig);
+          }
+          await this.connectAndLoad();
+        }
       } else {
         this.tab = 3;
       }
@@ -114,6 +136,8 @@ struct Index {
     this.editWan = config.wanUrl;
     this.editUser = config.username;
     this.editPass = config.password;
+    // 仅填充表单不会初始化网络客户端；冷启动读取已保存配置后必须同步配置 ApiClient，否则探测地址为空。
+    this.api.configure(config);
   }
 
   private async connectAndLoad(): Promise<void> {
