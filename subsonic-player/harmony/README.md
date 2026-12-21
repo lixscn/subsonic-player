@@ -93,4 +93,5 @@ cd subsonic-player\harmony
 - 已连接真机：HUAWEI Mate 60 Pro（ALN-AL80，OpenHarmony-7.0.0.111），hdc 已授权；本地 OpenHarmony 测试证书签出的包被零售系统拒绝（`fail to verify pkcs7 file`），这是测试证书不受信任，不是上架包问题。
 - 正式上架 `.app` 已由华为发布证书和发布 Profile 签名，外层 `.app` 与内层 HAP 均通过 SDK `verify-app`；已上传到华为开发者中心软件包管理，平台解析合法性「已达标」。
 - 应用信息已保存：中文名「Subsonic 播放器」、分类「应用 / 音乐」、主标签「音乐」、手机/平板各上传 1024px 图标、支持设备手机/平板。
+- 真机实测通过（HUAWEI Mate 60 Pro）：华为调试证书/Profile 签名包安装成功；连接 NAS 的 music-tag-web 后，发现页真实曲库、专辑、同步歌词正常。修复了状态栏/手势导航区白条，并修复了 AVPlayer 不跟随 `/rest/stream` 301 的问题（改用 `/rest/stream/` 与 `format=raw`），真机点播《疯了》进度正常推进、AVPlayer 进入 prepared/playing。
 - 版本信息草稿已保存：选择了 1.0.0（1000000）的已签名软件包，填写应用介绍和一句话简介「自托管音乐库原生鸿蒙播放器」。**尚未提交审核**：还需补齐截图、内容分级、隐私声明/隐私标签、备案主体与负责人手机验证码、邮箱等，见最终交付说明；通过审核前应用信息修改不会对外生效。

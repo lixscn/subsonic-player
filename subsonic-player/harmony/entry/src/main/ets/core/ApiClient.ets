@@ -63,14 +63,17 @@ export class ApiClient {
     if (this.baseUrl.length === 0) {
       return '';
     }
-    return this.urlOn(this.baseUrl, 'stream', '&id=' + encodeURIComponent(songId));
+    // music-tag-web 的 /rest/stream 会 301 到 /rest/stream/；AVPlayer 媒体通道不跟随该重定向，直接使用规范尾斜杠地址。
+    // format=raw 请求服务器原始音频字节，避免无意义的转码和兼容性变化。
+    return this.urlOn(this.baseUrl, 'stream/', '&id=' + encodeURIComponent(songId) + '&format=raw');
   }
 
   coverUrl(coverArtId: string, size: number): string {
     if (this.baseUrl.length === 0 || coverArtId.length === 0) {
       return '';
     }
-    return this.urlOn(this.baseUrl, 'getCoverArt',
+    // 图片通道同样不依赖 301 重定向。
+    return this.urlOn(this.baseUrl, 'getCoverArt/',
       '&id=' + encodeURIComponent(coverArtId) + '&size=' + size);
   }
 
