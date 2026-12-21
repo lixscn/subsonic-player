@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Subsonic 播放器鸿蒙版 — 隐私说明 / Privacy Policy</title>
+<meta name="description" content="Subsonic 播放器原生 HarmonyOS 客户端的隐私说明：不设中心账号、不采集个人数据、不接入广告或统计 SDK；服务器地址和账号密码仅保存在本机应用沙箱。">
+<meta name="theme-color" content="#0B1114">
+<link rel="canonical" href="https://www.lixs.fun/privacy-harmony.html">
+<style>
+:root{color-scheme:dark;--bg:#0B1114;--surface:#142126;--text:#EEF6F4;--dim:#9BB0AD;--accent:#19D6A0;--line:#22383E}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 480px at 12% -8%,#123c33 0,transparent 62%),var(--bg);color:var(--text);font:16px/1.8 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:860px;margin:0 auto;padding:48px 22px 72px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
+.logo{width:48px;height:48px;border-radius:13px;background:linear-gradient(145deg,#25d6a2,#0e9d77);display:grid;place-items:center;color:#042b22;font-size:28px;font-weight:900}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.25;margin:0}
+.sub{color:var(--dim);margin:2px 0 0;font-size:14px}
+section{background:rgba(20,33,38,.88);border:1px solid var(--line);border-radius:18px;padding:24px 26px;margin:16px 0}
+h2{font-size:20px;margin:0 0 10px;color:var(--accent)}
+p{margin:8px 0}
+ul{margin:8px 0;padding-left:22px}
+li{margin:5px 0}
+a{color:var(--accent)}
+.meta{color:var(--dim);font-size:14px}
+.en{border-color:#29414a}
+footer{color:var(--dim);font-size:13px;margin-top:26px;text-align:center}
+strong{color:#fff}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo" aria-hidden="true">♪</div><div><h1>Subsonic 播放器鸿蒙版隐私说明</h1><p class="sub">原生 HarmonyOS 客户端 · 包名 fun.lixs.subsonic.player</p></div></header>
+<p class="meta">更新与生效日期：2026 年 12 月 21 日 · 适用版本：1.0.0</p>
+
+<section>
+<h2>概述</h2>
+<p>Subsonic 播放器（英文名 Subsonic Player）是一款由用户自行选择并填写音乐服务器地址的<strong>本地客户端</strong>。开发者不运营中心账号系统，也不托管音乐内容。本应用不处理你的个人数据用于营销或画像，不接入广告、统计、推送或第三方 SDK。</p>
+</section>
+
+<section>
+<h2>我们处理哪些信息，以及为什么</h2>
+<ul>
+<li><strong>音乐服务器地址、用户名和密码</strong>：由你在「设置」页主动填写，仅用于向你自己指定的 Subsonic / OpenSubsonic 服务器认证与请求曲库、歌词和音频流。这些信息保存在本机应用沙箱内的 Preferences 存储中，不会回传给我们或任何第三方；应用不会读取其他应用的数据。</li>
+<li><strong>曲库、专辑、歌曲、歌词、电台列表及音频流</strong>：全部直接从你填写的服务器读取。应用不向开发者服务器上传这些内容。</li>
+<li><strong>播放状态</strong>：当前曲目、队列、播放进度仅在运行内存中用于播放、系统播控中心展示和歌词同步；退出应用后不保留云端播放记录。</li>
+<li><strong>系统媒体播控信息</strong>：播放时通过 HarmonyOS AVSession 向系统上报歌曲标题、歌手、专辑、时长与进度，用于锁屏和播控中心显示及控制；不会发送给第三方。</li>
+</ul>
+</section>
+
+<section>
+<h2>权限及用途</h2>
+<ul>
+<li><strong>ohos.permission.INTERNET</strong>：连接你填写的音乐服务器，加载曲库、歌词、封面并播放来自服务器或你配置的互联网电台的音频流。</li>
+<li><strong>ohos.permission.KEEP_BACKGROUND_RUNNING</strong>（audioPlayback）：仅在你主动播放音乐后，用于切到后台或锁屏时继续音频播放。播放期间系统会展示媒体播控与持续任务通知，你可以随时暂停或退出。</li>
+</ul>
+<p>应用不申请通讯录、位置、相册、麦克风、相机、短信、通话记录、存储或设备标识等权限。</p>
+</section>
+
+<section>
+<h2>存储、保存期限与删除</h2>
+<p>服务器配置仅保存在你的设备应用沙箱内，保存期限为你使用本应用期间。你可以在「设置」中修改配置，在系统设置中清除应用数据或卸载应用以删除本地配置。应用不向开发者提供数据导出或删除入口，因为开发者不持有你的数据。</p>
+</section>
+
+<section>
+<h2>共享、转让与公开披露</h2>
+<p>除为完成你主动发起的播放而向<strong>你指定的音乐服务器</strong>发送请求外，我们不共享、转让或公开披露你的信息。应用不含任何第三方广告、数据分析、崩溃上报或推送 SDK；请你自行了解所用音乐服务器提供方的隐私实践。</p>
+</section>
+
+<section>
+<h2>未成年人保护与内容来源</h2>
+<p>应用不收集年龄信息。曲库、电台与歌词由你连接的服务端提供，其来源与合法性由服务提供者及访问者自行负责；本应用仅提供技术播放能力。请确保你有权访问所播放的内容。</p>
+</section>
+
+<section>
+<h2>安全</h2>
+<p>账号密码保存在应用私有沙箱。建议你使用 HTTPS 的外网地址并妥善保护手机锁屏密码；内网明文 HTTP 的传输安全取决于你的局域网环境。</p>
+</section>
+
+<section class="en" lang="en">
+<h2>Privacy Policy (English summary)</h2>
+<p>Subsonic Player for HarmonyOS is a native, local client for a music server that you choose and configure. We do not operate a central account service, show ads, or include analytics, push, crash-reporting, or third-party SDKs. The server address, username, and password you enter are stored only in the app's private sandbox and are sent only to your server for authentication and playback. Library, lyrics, radio station data, and audio streams come directly from your server. The app requests Internet access and background audio capability only; after you start playback, AVSession and a system media notification let playback continue and be controlled while the app is in the background. The developer does not receive or retain your library or credentials. To delete local settings, clear the app's data or uninstall it. Contact: <a href="https://github.com/lixscn/subsonic-player/issues">project issue tracker</a>.</p>
+</section>
+
+<section>
+<h2>政策更新与联系方式</h2>
+<p>如本政策发生变更，我们会在本页面更新日期。对本政策或应用隐私处理有疑问，请通过 <a href="https://github.com/lixscn/subsonic-player/issues">github.com/lixscn/subsonic-player/issues</a> 联系我们。</p>
+</section>
+<footer>Subsonic 播放器 · 原生鸿蒙 · 自主服务器 · 数据留在你手里</footer>
+</main>
+</body>
+</html>

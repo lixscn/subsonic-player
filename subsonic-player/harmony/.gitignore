@@ -1,0 +1,19 @@
+# hvigor / ohpm / DevEco 构建产物
+.hvigor/
+.idea/
+oh_modules/
+build/
+entry/build/
+entry/oh_modules/
+local.properties
+*.hap
+*.app
+*.hsp
+*.har
+*.p12
+*.p7b
+*.cer
+*.csr
+*.key
+signing/
+dist/

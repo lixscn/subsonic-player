@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Subsonic 原生鸿蒙音乐播放器"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Subsonic Player 原生鸿蒙客户端"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Subsonic 播放器"
+    },
+    {
+      "name": "permission_background_reason",
+      "value": "用于在您切换到其他应用或锁屏后继续播放音乐"
+    }
+  ]
+}
