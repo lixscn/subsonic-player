@@ -137,6 +137,19 @@ git tag v1.1.0 && git push origin v1.1.0   # 自动发版
 
 > 与桌面版的差异：移动端暂不含 BASS 音效链路（EQ/DSP/频谱）、Gapless 与淡入淡出，且因服务端不转码，DSD/APE/WavPack 等格式不可播（mp3 / m4a / flac / wav / ogg 正常）。
 
+## 🕊️ HarmonyOS NEXT 原生版
+
+同一仓库还包含纯 **ArkTS / ArkUI / Stage 模型** 的原生 HarmonyOS NEXT 客户端：`harmony/`，不使用 WebView、CEF 或 Android 兼容层。
+
+- 原生发现页、专辑曲库、歌曲搜索、互联网电台、队列与整张专辑点播
+- AVPlayer 网络流播放、AVSession 系统播控、后台音频长时任务、同步歌词高亮滚动
+- 内网优先、外网自动回退；服务器配置仅保存在本机；支持手机竖屏和平板横屏
+- MIT 开源，官网与 GitHub Releases 直接提供已签名安装包；不上传签名私钥、账号或令牌
+
+详见 [`harmony/README.md`](subsonic-player/harmony/README.md) 与 [v1.0.0 发布说明](subsonic-player/harmony/RELEASE_NOTES.md)。官网下载：[lixs.fun](https://www.lixs.fun/#download)。
+
+> HarmonyOS 官网直发包为已签名 HAP，面向已开启开发者模式的兼容设备，使用 `hdc install -r` 安装；尚未上架 AppGallery，零售系统可能限制侧载。
+
 ## 📁 项目文档
 
 - `dotnet/PLAN.md` — 设计方案与里程碑（P1–P6）

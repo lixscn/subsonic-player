@@ -19,6 +19,14 @@
       <image:loc>https://www.lixs.fun/assets/android-home.jpg</image:loc>
       <image:title>Subsonic Player Android 客户端发现页</image:title>
     </image:image>
+    <image:image>
+      <image:loc>https://www.lixs.fun/assets/harmony-phone-playing.jpg</image:loc>
+      <image:title>Subsonic Player HarmonyOS NEXT 原生播放与同步歌词</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://www.lixs.fun/assets/harmony-tablet-discover.jpg</image:loc>
+      <image:title>Subsonic Player HarmonyOS NEXT 平板发现页</image:title>
+    </image:image>
   </url>
 
   <!-- English home page -->
@@ -36,6 +44,14 @@
     <image:image>
       <image:loc>https://www.lixs.fun/assets/android-home.jpg</image:loc>
       <image:title>Subsonic Player for Android</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://www.lixs.fun/assets/harmony-phone-playing.jpg</image:loc>
+      <image:title>Subsonic Player for HarmonyOS NEXT — Now Playing and synced lyrics</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://www.lixs.fun/assets/harmony-tablet-discover.jpg</image:loc>
+      <image:title>Subsonic Player for HarmonyOS NEXT — tablet Discover</image:title>
     </image:image>
   </url>
 

@@ -1,6 +1,6 @@
 # Subsonic Player 官网（www.lixs.fun）
 
-静态落地页：产品介绍 + 截图 + Windows / Android 下载 + GitHub 链接，面向搜索引擎做了优化。
+静态落地页：产品介绍 + 截图 + Windows / Android / HarmonyOS NEXT 下载 + GitHub 链接，面向搜索引擎做了优化。
 不依赖任何外部资源（无 CDN、无第三方脚本），纯 HTML/CSS，加载快且在境内访问稳定。
 
 ## 目录
@@ -13,7 +13,7 @@ website/
 ├── robots.txt           # 允许全部抓取 + 指向 sitemap
 ├── sitemap.xml          # 站点地图（含 xhtml:link 多语言互指 + 图片 sitemap）
 ├── assets/              # 图片（jpg 为网页用压缩版；desktop-raw.png 是截图原图，不部署）
-├── downloads/           # 安装包（部署用；apk 由构建脚本产出后同步过来）
+├── downloads/           # 安装包（apk 由构建脚本产出；HarmonyOS zip 由签名 HAP/APP、说明、许可和校验清单打包）
 ├── tools/prepare-assets.ps1   # 图片裁剪/缩放/压缩
 ├── tools/zip-win-release.ps1  # 把 dotnet 的单文件发布目录打成下载用 zip（条目名用正斜杠、跳过运行缓存）
 ├── tools/audit-credentials.ps1 # 上线前核查：公开文件里是否含账号密码
@@ -49,6 +49,16 @@ ssh Aliyun 'cp -a /tmp/sp-deploy/. /var/www/lixs.fun/ && rm -rf /tmp/sp-deploy'
 # 3) 上传大文件（Windows 包约 275MB）
 scp ..\website\downloads\SubsonicPlayer-win-x64.zip Aliyun:/var/www/lixs.fun/downloads/
 ```
+
+### HarmonyOS NEXT 官网直发包
+
+`downloads/SubsonicPlayer-harmony-1.0.0.zip` 与同名 `.sha256` 随仓库版本管理，解压后含华为发布证书签名的 `.hap`、`.app`、MIT 许可、安装说明和 `SHA256SUMS.txt`。先同步 deploy 中的页面、样式和 `assets/harmony-*.jpg`，再单独上传 zip 与校验文件：
+
+```powershell
+scp ..\website\downloads\SubsonicPlayer-harmony-1.0.0.zip* Aliyun:/var/www/lixs.fun/downloads/
+```
+
+推送 `harmony-v*` 标签会触发 `.github/workflows/harmony-release.yml`，校验仓库内压缩包摘要并创建带附件的 GitHub Release。该工作流独立于桌面端 `v*` 构建；HarmonyOS 包不在 CI 里现场签名，签名私钥永不进入 GitHub。
 
 > 注意：`deploy/` 是 `cp -a` 合并覆盖（不是镜像同步），所以第 2 步**不会**删掉服务器上已有的
 > `downloads/SubsonicPlayer-win-x64.zip`；换大文件必须走第 3 步。传完用

@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Subsonic Player — 自托管音乐播放器（Windows / Android 客户端下载）</title>
-<meta name="description" content="Subsonic Player 是面向 NAS 自托管音乐服务的专业播放器：支持 Subsonic / Navidrome / Gonic / Jellyfin / Emby / Plex / 群晖 AudioStation，提供曲库浏览、智能推荐、10 段 EQ、卡拉OK 滚动歌词、Gapless 无缝播放与淡入淡出；Android 端支持 DLNA 投送，可把音乐直接推到局域网音箱、电视与功放播放，并有 Windows 桌面版与 Android 原生客户端，免费开源（MIT）。">
-<meta name="keywords" content="Subsonic Player,Subsonic 播放器,Navidrome 客户端,Gonic,Jellyfin 音乐,自托管音乐,NAS 音乐播放器,开源音乐播放器,Android 音乐播放器,Windows 音乐播放器,卡拉OK歌词,Gapless 无缝播放,EQ 均衡器,DLNA 推送,DLNA 投送,手机遥控音箱,UPnP 音乐播放器">
+<title>Subsonic Player — 自托管音乐播放器（Windows / Android / HarmonyOS 客户端下载）</title>
+<meta name="description" content="Subsonic Player 是面向 NAS 自托管音乐服务的专业播放器：支持 Subsonic / Navidrome / Gonic / Jellyfin / Emby / Plex / 群晖 AudioStation，提供曲库浏览、智能推荐、10 段 EQ、卡拉OK 滚动歌词、Gapless 无缝播放与淡入淡出；Android 端支持 DLNA 投送，可把音乐直接推到局域网音箱、电视与功放播放，并提供 Windows 桌面版、Android 与原生 HarmonyOS NEXT 客户端，免费开源（MIT）。">
+<meta name="keywords" content="Subsonic Player,Subsonic 播放器,Navidrome 客户端,Gonic,Jellyfin 音乐,自托管音乐,NAS 音乐播放器,开源音乐播放器,Android 音乐播放器,Windows 音乐播放器,HarmonyOS 音乐播放器,鸿蒙音乐播放器,OpenHarmony,卡拉OK歌词,Gapless 无缝播放,EQ 均衡器,DLNA 推送,DLNA 投送,手机遥控音箱,UPnP 音乐播放器">
 <meta name="author" content="lixscn">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta name="theme-color" content="#0e1116">
@@ -20,14 +20,14 @@
 <meta property="og:site_name" content="Subsonic Player">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
-<meta property="og:title" content="Subsonic Player — 自托管音乐播放器（Windows / Android）">
-<meta property="og:description" content="为 NAS 上的 Subsonic / Navidrome / Gonic / Jellyfin 打造的专业播放器：曲库浏览、智能推荐、10 段 EQ、卡拉OK 歌词、Gapless 无缝播放，Android 端还能 DLNA 投送到音箱与电视。免费开源，提供 Windows 与 Android 客户端。">
+<meta property="og:title" content="Subsonic Player — 自托管音乐播放器（Windows / Android / HarmonyOS）">
+<meta property="og:description" content="为 NAS 上的 Subsonic / Navidrome / Gonic / Jellyfin 打造的专业播放器：曲库浏览、智能推荐、10 段 EQ、卡拉OK 歌词、Gapless 无缝播放，Android 端还能 DLNA 投送到音箱与电视。免费开源，提供 Windows、Android 与原生 HarmonyOS NEXT 客户端。">
 <meta property="og:url" content="https://www.lixs.fun/">
 <meta property="og:image" content="https://www.lixs.fun/assets/og-cover.jpg">
 <meta property="og:image:width" content="1120">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Subsonic Player — 自托管音乐播放器（Windows / Android）">
+<meta name="twitter:title" content="Subsonic Player — 自托管音乐播放器（Windows / Android / HarmonyOS）">
 <meta name="twitter:description" content="为 NAS 上的 Subsonic / Navidrome / Gonic / Jellyfin 打造的专业播放器，免费开源。">
 <meta name="twitter:image" content="https://www.lixs.fun/assets/og-cover.jpg">
 
@@ -46,7 +46,7 @@
   "description": "面向 NAS 自托管音乐服务的专业播放器，支持 Subsonic / OpenSubsonic 兼容服务（Navidrome、Gonic、Jellyfin）、Emby、Plex 与群晖 AudioStation。",
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "音乐播放器",
-  "operatingSystem": "Windows 10/11, Android 10+",
+  "operatingSystem": "Windows 10/11, Android 10+, HarmonyOS NEXT",
   "softwareVersion": "1.2.1",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
@@ -65,6 +65,8 @@
     "Gapless 无缝播放与 0-15 秒交叉淡入淡出",
     "Android 后台播放与通知栏、锁屏媒体控制",
     "Android 端 DLNA 投送：发现局域网音箱与电视，手机遥控播放",
+    "HarmonyOS NEXT 原生 ArkTS / ArkUI 界面，AVPlayer 播放与 AVSession 系统播控",
+    "HarmonyOS 手机与平板布局，支持同步歌词、内网优先与外网回退",
     "多服务器配置与内外网地址自动切换"
   ]
 }
@@ -145,7 +147,7 @@
         <h1>Subsonic Player<br><span class="grad">桌面与手机上的专业音乐播放器</span></h1>
         <p class="lead">
           连接你自己的音乐服务器（<strong>Subsonic / Navidrome / Gonic / Jellyfin / Emby / Plex / 群晖 AudioStation</strong>），
-          享受 Roon 风格的浏览体验、10 段 EQ、卡拉OK 滚动歌词、Gapless 无缝播放，Android 端还能 <strong>DLNA 投送</strong>到音箱与电视。桌面版与 Android 原生客户端，<strong>免费开源</strong>。
+          享受 Roon 风格的浏览体验、10 段 EQ、卡拉OK 滚动歌词、Gapless 无缝播放，Android 端还能 <strong>DLNA 投送</strong>到音箱与电视。桌面版、Android 与原生 HarmonyOS NEXT 客户端，<strong>免费开源</strong>。
         </p>
         <div class="cta-row">
           <a class="btn btn-primary" href="/downloads/SubsonicPlayer-win-x64.zip" download>
@@ -156,13 +158,17 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.6 9.5 19 7.1a.4.4 0 0 0-.7-.4l-1.4 2.5a8.6 8.6 0 0 0-7.8 0L7.7 6.7a.4.4 0 0 0-.7.4l1.4 2.4A8.2 8.2 0 0 0 4 16h16a8.2 8.2 0 0 0-4.4-6.5zM9 13.5a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8zm6 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z"/></svg>
             下载 Android 版
           </a>
+          <a class="btn" href="/downloads/SubsonicPlayer-harmony-1.0.0.zip" download>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 5a1 1 0 0 0-1 1v5.2l-1.6-1.6-1.4 1.4 3.3 3.3a1 1 0 0 0 1.4 0l3.3-3.3-1.4-1.4-1.6 1.6V8a1 1 0 0 0-1-1zM7 19h10v1H7v-1z"/></svg>
+            下载 HarmonyOS 版
+          </a>
           <a class="btn btn-ghost-btn" href="https://github.com/lixscn/subsonic-player" rel="noopener">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.36 1.09 2.93.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.5 9.5 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.85-2.35 4.7-4.58 4.94.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg>
             查看源码
           </a>
         </div>
         <p class="meta-line">
-          Windows 10/11 x64 · 解压即用（内置 Chromium，无需装运行库）　|　Android 10+ · APK 直装　|　MIT 开源
+          Windows 10/11 x64 · 解压即用（内置 Chromium，无需装运行库）　|　Android 10+ · APK 直装　|　HarmonyOS NEXT · 原生 ArkTS　|　MIT 开源
         </p>
       </div>
       <div class="hero-shot">
@@ -201,6 +207,10 @@
         <article class="card">
           <h3>Android 原生客户端</h3>
           <p>纯原生实现，<strong>后台播放 + 通知栏与锁屏控制 + 耳机按键 + 音频焦点</strong>；底部导航与全屏播放页按手机竖屏重做，支持播放位置记忆与断点续播。还内置 <strong>DLNA / UPnP 投送</strong>：把音乐推到局域网音箱、电视和功放，手机当遥控器。</p>
+        </article>
+        <article class="card">
+          <h3>HarmonyOS NEXT 原生客户端</h3>
+          <p>纯 <strong>ArkTS / ArkUI</strong> 原生实现，不用 WebView 或兼容层。AVPlayer 播放、AVSession 系统播控与后台音频，支持同步歌词、互联网电台、内网优先与外网回退；手机与平板自适应布局。</p>
         </article>
         <article class="card">
           <h3>主题与个性化</h3>
@@ -242,6 +252,36 @@
           <figcaption>卡拉OK 歌词</figcaption>
         </figure>
       </div>
+      <h3 class="shot-heading">HarmonyOS NEXT 原生客户端</h3>
+      <p class="section-sub">平板横屏（发现、播放与歌词、曲库）与手机竖屏实拍。原生 ArkTS / ArkUI，不是 WebView 套壳。</p>
+      <div class="shot-tablet">
+        <figure>
+          <img src="/assets/harmony-tablet-discover.jpg" width="1920" height="1280" loading="lazy" alt="HarmonyOS 平板横屏发现页：已连接状态、随机播放、精选歌曲、最近添加与底部正在播放条">
+          <figcaption>平板 · 发现页</figcaption>
+        </figure>
+        <figure>
+          <img src="/assets/harmony-tablet-playing.jpg" width="1920" height="1280" loading="lazy" alt="HarmonyOS 平板正在播放页：原生 AVPlayer 播放、进度条、暂停与切歌按钮、同步歌词高亮">
+          <figcaption>平板 · 播放与同步歌词</figcaption>
+        </figure>
+        <figure>
+          <img src="/assets/harmony-tablet-library.jpg" width="1920" height="1280" loading="lazy" alt="HarmonyOS 平板曲库页：搜索框、按名称排序的专辑列表与底部正在播放条">
+          <figcaption>平板 · 曲库</figcaption>
+        </figure>
+      </div>
+      <div class="shot-row shot-row-phone">
+        <figure>
+          <img src="/assets/harmony-phone-discover.jpg" width="1080" height="1920" loading="lazy" alt="HarmonyOS 手机发现页：已连接、随机播放、精选歌曲列表">
+          <figcaption>手机 · 发现页</figcaption>
+        </figure>
+        <figure>
+          <img src="/assets/harmony-phone-playing.jpg" width="1080" height="1920" loading="lazy" alt="HarmonyOS 手机正在播放页：原生音频播放、进度与 OpenSubsonic 同步歌词">
+          <figcaption>手机 · 正在播放</figcaption>
+        </figure>
+        <figure>
+          <img src="/assets/harmony-phone-library.jpg" width="1080" height="1920" loading="lazy" alt="HarmonyOS 手机曲库页：搜索歌曲、歌手、专辑，专辑按名称排序">
+          <figcaption>手机 · 曲库</figcaption>
+        </figure>
+      </div>
     </div>
   </section>
 
@@ -249,7 +289,7 @@
   <section id="download" class="section">
     <div class="wrap">
       <h2>下载</h2>
-      <p class="section-sub">全部免费。Windows 版解压即用；Android 版为 APK，允许「安装未知来源应用」后直接安装。</p>
+      <p class="section-sub">全部免费且开源。Windows 版解压即用；Android 版为 APK，允许「安装未知来源应用」后直接安装；HarmonyOS NEXT 版提供官网直发的签名 HAP。</p>
       <div class="dl-grid">
         <article class="dl-card">
           <h3>Windows 桌面版</h3>
@@ -274,6 +314,18 @@
           </ul>
           <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-0.4.1.apk" download>下载 Android 版（约 5.1 MB）</a>
           <p class="hint">APK 为自签名，安装时若提示「未知来源」请选择允许。内置解码：mp3 / m4a(AAC) / FLAC / WAV / OGG / DSD(.dsf) / APE / WavPack / Opus，服务端不转码也能播。</p>
+        </article>
+        <article class="dl-card">
+          <h3>HarmonyOS NEXT 原生版</h3>
+          <p class="dl-ver">v1.0.0 · ArkTS / ArkUI · 手机与平板</p>
+          <ul>
+            <li>纯原生 ArkTS / ArkUI，AVPlayer 网络流播放，AVSession 系统播控与后台音频长时任务</li>
+            <li>发现、曲库搜索、互联网电台、队列、整张专辑点播与同步歌词高亮</li>
+            <li>内网优先、外网回退；配置仅存本机；手机与平板横竖屏自适应</li>
+            <li>官网与 GitHub Releases 直发，签名 HAP 与源码同步公开，不上传凭据</li>
+          </ul>
+          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-harmony-1.0.0.zip" download>下载 HarmonyOS 版（约 0.16 MB）</a>
+          <p class="hint">解压后得到华为发布证书签名的 <code>.hap</code> 与 <code>.app</code>。面向已开启开发者模式的兼容 HarmonyOS NEXT 设备，使用 <code>hdc install -r 文件名.hap</code> 安装；未上架 AppGallery，零售系统可能限制侧载。</p>
         </article>
       </div>
       <p class="dl-note">
@@ -334,7 +386,7 @@
   <div class="wrap footer-inner">
     <div>
       <strong>Subsonic Player</strong>
-      <p>面向 NAS 自托管音乐服务的播放器 · Windows / Android</p>
+      <p>面向 NAS 自托管音乐服务的播放器 · Windows / Android / HarmonyOS</p>
     </div>
     <div class="footer-links">
       <a href="https://github.com/lixscn/subsonic-player" rel="noopener">GitHub 仓库</a>

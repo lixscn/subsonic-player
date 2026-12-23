@@ -9,6 +9,12 @@
 - 开发工具：DevEco Studio 26.0.1 + 自带 hvigor 6.26.22 / API 26 SDK
 - 正式发布证书 / Profile：使用华为开发者中心签发给本应用的发布材料（见「签名与上架」）
 
+## 官网直接下载
+
+首个公开版本 `1.0.0` 通过 GitHub Releases 与官网直接分发，不依赖应用市场审核。发布压缩包位于 [`../website/downloads/SubsonicPlayer-harmony-1.0.0.zip`](../website/downloads/SubsonicPlayer-harmony-1.0.0.zip)，内含正式签名的 `.hap`、`.app`、安装说明与 SHA-256 校验值；版本说明见 [RELEASE_NOTES.md](./RELEASE_NOTES.md)。签名私钥、口令、Profile 原件与账号令牌均不进入仓库或公开压缩包。
+
+> 官网直发的是已签名 HAP，面向已开启开发者模式的兼容设备，使用 `hdc install -r` 安装。未上架华为应用市场，零售系统可能限制侧载。
+
 ## 功能
 
 | 模块 | 实现 |
@@ -96,3 +102,4 @@ cd subsonic-player\harmony
 - 真机实测通过（HUAWEI Mate 60 Pro）：华为调试证书/Profile 签名包安装成功；连接 NAS 的 music-tag-web 后，发现页真实曲库、专辑、同步歌词正常。修复了状态栏/手势导航区白条，并修复了 AVPlayer 不跟随 `/rest/stream` 301 的问题（改用 `/rest/stream/` 与 `format=raw`），真机点播《疯了》进度正常推进、AVPlayer 进入 prepared/playing。
 - 冷启动修复：从 Preferences 恢复的服务器配置现在会重新绑定到 ApiClient；增加首帧后延迟连接及失败后重建客户端重试。真机覆盖安装后冷启动，无需手动重连即进入发现页并显示「已连接」。前台定时保活尚未完成/真机验证，当前仅保证冷启动自动连接。
 - 版本信息草稿已保存：选择了 1.0.0（1000000）的已签名软件包，填写应用介绍和一句话简介「自托管音乐库原生鸿蒙播放器」。**尚未提交审核**：还需补齐截图、内容分级、隐私声明/隐私标签、备案主体与负责人手机验证码、邮箱等，见最终交付说明；通过审核前应用信息修改不会对外生效。
+- 后续改为官网与 GitHub Releases 直接发布，不再等待 AppGallery 审核。手机三张竖向截图与平板三张横向截图已上传到开发者中心草稿作为备选；官网提供独立下载入口与实机/模拟器截图。

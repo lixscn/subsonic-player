@@ -1,0 +1,31 @@
+name: Release HarmonyOS
+
+# 官网直发的 HarmonyOS NEXT 版本使用独立标签，例如 harmony-v1.0.0。
+# 不触发桌面端 v* 的三平台构建，也不在 CI 中接触签名私钥。
+on:
+  push:
+    tags: ['harmony-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify packaged checksums
+        working-directory: subsonic-player/website/downloads
+        run: |
+          sha256sum -c SubsonicPlayer-harmony-1.0.0.zip.sha256
+          unzip -t SubsonicPlayer-harmony-1.0.0.zip
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Subsonic Player for HarmonyOS ${{ github.ref_name }}
+          body_path: subsonic-player/harmony/RELEASE_NOTES.md
+          files: |
+            subsonic-player/website/downloads/SubsonicPlayer-harmony-1.0.0.zip
+            subsonic-player/website/downloads/SubsonicPlayer-harmony-1.0.0.zip.sha256
