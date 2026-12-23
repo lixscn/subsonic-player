@@ -6,7 +6,7 @@
 
 Roon 风格 HTML 界面 · 完整音效链路（EQ/DSP/频谱）· Gapless + 淡入淡出 · 无缝播放 · 多协议（Subsonic/Emby/Plex/AudioStation）
 
-[![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](dotnet/LICENSE)
+[![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10-blueviolet)](https://dotnet.microsoft.com/)
 [![Build](https://github.com/lixscn/subsonic-player/actions/workflows/build.yml/badge.svg)](https://github.com/lixscn/subsonic-player/actions)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-informational)]()
@@ -158,4 +158,4 @@ git tag v1.1.0 && git push origin v1.1.0   # 自动发版
 
 ## 📄 许可
 
-[`dotnet/LICENSE`](dotnet/LICENSE) · MIT © 2026 [lixscn](https://github.com/lixscn)。音频引擎 BASS 系列为 Un4seen 产品，非商业使用免费，商用需另行授权。
+[`LICENSE`](LICENSE) · MIT © 2026 [lixscn](https://github.com/lixscn)。Windows / Android 端的音频引擎 BASS 系列为 Un4seen 产品，非商业使用免费，商用需另行授权；HarmonyOS NEXT 原生客户端使用系统 AVPlayer。
