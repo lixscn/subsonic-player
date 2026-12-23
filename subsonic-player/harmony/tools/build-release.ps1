@@ -8,6 +8,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $harmony = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$appJson = Get-Content -LiteralPath (Join-Path $harmony 'AppScope\app.json5') -Raw -Encoding UTF8
+$versionName = [regex]::Match($appJson, '"versionName"\s*:\s*"([^"]+)"').Groups[1].Value
+$versionCode = [regex]::Match($appJson, '"versionCode"\s*:\s*(\d+)').Groups[1].Value
+if (-not $versionName -or -not $versionCode) { throw 'Cannot read versionName/versionCode from AppScope\app.json5' }
+$artifactBase = "SubsonicPlayer-harmony-$versionName"
 $credPath = Join-Path $SigningDir 'signing-secrets.json'
 $profilePath = Join-Path $SigningDir $ProfileName
 $certPath = Join-Path $SigningDir 'SubsonicPlayer-Release.cer'
@@ -61,7 +66,7 @@ $signHapArgs = @('-jar', $signTool, 'sign-app', '-mode', 'localSign',
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $innerSigned)) { throw 'Signing the release HAP failed.' }
 
 # 3. Replace the inner HAP in a copy of the .app archive, preserving the other members.
-$outerUnsigned = Join-Path $work 'SubsonicPlayer-harmony-1.0.0-unsigned.app'
+$outerUnsigned = Join-Path $work "$artifactBase-unsigned.app"
 $signedBytes = [IO.File]::ReadAllBytes($innerSigned)
 $srcZip = [IO.Compression.ZipFile]::OpenRead($unsignedApp)
 try {
@@ -87,8 +92,8 @@ try {
 } finally { $srcZip.Dispose() }
 
 # 4. Sign the outer .app and verify both layers using the SDK's hap-sign-tool.
-$finalApp = Join-Path $dist 'SubsonicPlayer-harmony-1.0.0-release-signed.app'
-$finalHap = Join-Path $dist 'SubsonicPlayer-harmony-1.0.0-release-signed.hap'
+$finalApp = Join-Path $dist "$artifactBase-release-signed.app"
+$finalHap = Join-Path $dist "$artifactBase-release-signed.hap"
 $signAppArgs = @('-jar', $signTool, 'sign-app', '-mode', 'localSign',
     '-keyAlias', $cred.keyAlias, '-keyPwd', $cred.keyPassword,
     '-keystoreFile', $keystore, '-keystorePwd', $cred.keystorePassword,
@@ -106,6 +111,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Inner HAP signature verification failed.' }
 Copy-Item -LiteralPath $innerSigned -Destination $finalHap -Force
 
 Write-Host 'Verified signed release artifacts:'
+Write-Host "Version: $versionName ($versionCode)"
 Get-Item $finalApp, $finalHap | ForEach-Object { Write-Host ("{0}  {1} bytes" -f $_.FullName, $_.Length) }
 Write-Host ("APP SHA-256: " + (Get-FileHash -LiteralPath $finalApp -Algorithm SHA256).Hash.ToLower())
 Write-Host ("HAP SHA-256: " + (Get-FileHash -LiteralPath $finalHap -Algorithm SHA256).Hash.ToLower())

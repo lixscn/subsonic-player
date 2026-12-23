@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "Subsonic 原生鸿蒙音乐播放器"
+      "value": "Lix's 音乐 — 原生鸿蒙音乐播放器"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "Subsonic Player 原生鸿蒙客户端"
+      "value": "Lix's 音乐原生鸿蒙客户端"
     },
     {
       "name": "EntryAbility_label",
-      "value": "Subsonic 播放器"
+      "value": "Lix's 音乐"
     },
     {
       "name": "permission_background_reason",

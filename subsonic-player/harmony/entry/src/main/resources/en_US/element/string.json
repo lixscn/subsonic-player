@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "Native HarmonyOS music player for Subsonic servers"
+      "value": "Lix's Music — native HarmonyOS music player"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "Subsonic Player native HarmonyOS client"
+      "value": "Lix's Music native HarmonyOS client"
     },
     {
       "name": "EntryAbility_label",
-      "value": "Subsonic Player"
+      "value": "Lix's Music"
     },
     {
       "name": "permission_background_reason",

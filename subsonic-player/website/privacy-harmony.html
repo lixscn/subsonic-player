@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Subsonic 播放器鸿蒙版 — 隐私说明 / Privacy Policy</title>
-<meta name="description" content="Subsonic 播放器原生 HarmonyOS 客户端的隐私说明：不设中心账号、不采集个人数据、不接入广告或统计 SDK；服务器地址和账号密码仅保存在本机应用沙箱。">
+<title>Lix's 音乐 — 原生鸿蒙版隐私说明 / Privacy Policy</title>
+<meta name="description" content="Lix's 音乐原生 HarmonyOS 客户端的隐私说明：首启弹窗征求同意，不设中心账号、不采集个人数据、不接入广告或统计 SDK；服务器地址和账号密码仅保存在本机应用沙箱。">
 <meta name="theme-color" content="#0B1114">
 <link rel="canonical" href="https://www.lixs.fun/privacy-harmony.html">
 <style>
@@ -30,12 +30,13 @@ strong{color:#fff}
 </head>
 <body>
 <main>
-<header><div class="logo" aria-hidden="true">♪</div><div><h1>Subsonic 播放器鸿蒙版隐私说明</h1><p class="sub">原生 HarmonyOS 客户端 · 包名 fun.lixs.subsonic.player</p></div></header>
-<p class="meta">更新与生效日期：2026 年 12 月 21 日 · 适用版本：1.0.0</p>
+<header><div class="logo" aria-hidden="true">♪</div><div><h1>Lix's 音乐隐私说明</h1><p class="sub">原生 HarmonyOS 客户端 · 包名 fun.lixs.subsonic.player</p></div></header>
+<p class="meta">更新与生效日期：2026 年 12 月 23 日 · 适用版本：1.0.1</p>
 
 <section>
 <h2>概述</h2>
-<p>Subsonic 播放器（英文名 Subsonic Player）是一款由用户自行选择并填写音乐服务器地址的<strong>本地客户端</strong>。开发者不运营中心账号系统，也不托管音乐内容。本应用不处理你的个人数据用于营销或画像，不接入广告、统计、推送或第三方 SDK。</p>
+<p>Lix's 音乐是一款由用户自行选择并填写音乐服务器地址的<strong>本地客户端</strong>，可连接兼容 Subsonic / OpenSubsonic 协议的自建服务器。开发者不运营中心账号系统，也不托管音乐内容。本应用不处理你的个人数据用于营销或画像，不接入广告、统计、推送或第三方 SDK。</p>
+<p><strong>首次启动时</strong>，应用会在发起任何网络请求、读取已保存的账号配置或播放音乐之前弹出隐私保护指引。只有你点击「同意并继续」后，应用才会连接你填写的服务器并在本机保存配置。点击「不同意并退出」会退出应用，不保存同意记录；再次启动仍会提示。同意版本会记录在本机应用沙箱，隐私政策更新时重新征求同意。</p>
 </section>
 
 <section>
@@ -60,6 +61,12 @@ strong{color:#fff}
 <section>
 <h2>存储、保存期限与删除</h2>
 <p>服务器配置仅保存在你的设备应用沙箱内，保存期限为你使用本应用期间。你可以在「设置」中修改配置，在系统设置中清除应用数据或卸载应用以删除本地配置。应用不向开发者提供数据导出或删除入口，因为开发者不持有你的数据。</p>
+<p><strong>撤回同意：</strong>你可以在「设置 → 隐私与举报」查看政策，在 HarmonyOS 系统设置中清除本应用的数据或卸载应用以删除同意记录与本地配置；删除后再次启动会重新征求同意。</p>
+</section>
+
+<section>
+<h2>举报、投诉与反馈</h2>
+<p>应用内「设置 → 隐私与举报」持续展示举报与反馈邮箱。如发现侵权内容、违法或不良信息、应用功能或隐私问题，请发送邮件至 <a href="mailto:67689480@qq.com">67689480@qq.com</a>。本应用是本地播放客户端，不提供公开内容上传、社区、评论或站内分发；对于邮件中反映的问题，我们会及时核实并按法律规定处理。联系方式可能会公开展示，请勿在举报邮件中附带无关的敏感个人信息。</p>
 </section>
 
 <section>
@@ -79,14 +86,14 @@ strong{color:#fff}
 
 <section class="en" lang="en">
 <h2>Privacy Policy (English summary)</h2>
-<p>Subsonic Player for HarmonyOS is a native, local client for a music server that you choose and configure. We do not operate a central account service, show ads, or include analytics, push, crash-reporting, or third-party SDKs. The server address, username, and password you enter are stored only in the app's private sandbox and are sent only to your server for authentication and playback. Library, lyrics, radio station data, and audio streams come directly from your server. The app requests Internet access and background audio capability only; after you start playback, AVSession and a system media notification let playback continue and be controlled while the app is in the background. The developer does not receive or retain your library or credentials. To delete local settings, clear the app's data or uninstall it. Contact: <a href="https://github.com/lixscn/subsonic-player/issues">project issue tracker</a>.</p>
+<p>Lix's Music for HarmonyOS is a native, local client for a self-hosted music server that you choose and configure. We do not operate a central account service, show ads, or include analytics, push, crash-reporting, or third-party SDKs. On first launch a privacy dialog asks for your explicit consent before any network request is made or saved account configuration is read. Choosing disagree exits the app without saving consent. The server address, username, and password you enter are stored only in the app's private sandbox and are sent only to your server for authentication and playback. Library, lyrics, radio station data, and audio streams come directly from your server. The app requests Internet access and background audio capability only; after you start playback, AVSession and a system media notification let playback continue while the app is in the background. The developer does not receive or retain your library or credentials. To withdraw consent or delete local settings, clear the app's data or uninstall it. Report abuse, infringement, or privacy concerns to <a href="mailto:67689480@qq.com">67689480@qq.com</a>.</p>
 </section>
 
 <section>
 <h2>政策更新与联系方式</h2>
-<p>如本政策发生变更，我们会在本页面更新日期。对本政策或应用隐私处理有疑问，请通过 <a href="https://github.com/lixscn/subsonic-player/issues">github.com/lixscn/subsonic-player/issues</a> 联系我们。</p>
+<p>如本政策发生变更，我们会在本页面更新日期并告知你。对本政策或应用隐私处理有疑问，或希望举报侵权、违法内容与应用问题，请通过举报与反馈邮箱 <a href="mailto:67689480@qq.com">67689480@qq.com</a> 联系我们。</p>
 </section>
-<footer>Subsonic 播放器 · 原生鸿蒙 · 自主服务器 · 数据留在你手里</footer>
+<footer>Lix's 音乐 · 原生鸿蒙 · 自主服务器 · 数据留在你手里</footer>
 </main>
 </body>
 </html>

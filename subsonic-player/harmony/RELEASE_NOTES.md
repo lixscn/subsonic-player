@@ -1,11 +1,19 @@
-# Subsonic Player for HarmonyOS v1.0.0
+# Subsonic Player for HarmonyOS v1.0.1
 
 原生 HarmonyOS NEXT 客户端首个公开版本。源码以 MIT 协议开源，官网与 GitHub Releases 直接提供已签名安装包，无需等待应用市场审核。
 
+## v1.0.1 审核改进
+
+- 应用更名为 **Lix's 音乐 / Lix's Music**，更换原创全幅不透明方形声波图标。
+- 首启展示不透明隐私保护指引；拒绝则退出且不保存同意，同意后才读取配置并自动连接。
+- 设置页新增「隐私与举报」，公开举报反馈邮箱 67689480@qq.com。
+- 新增原生 DLNA / UPnP AV 无线投放：SSDP 发现局域网 MediaRenderer，通过 AVTransport 投放、暂停/继续、停止并恢复本机播放。
+- 修复隐私同意后仍停留设置页及已保存服务器配置不回显的问题。
+
 ## 下载文件
 
-- `SubsonicPlayer-harmony-1.0.0-release-signed.hap`：已用华为发布证书与 Profile 签名的安装包，适合已开启开发者模式的兼容设备通过 `hdc` 安装。
-- `SubsonicPlayer-harmony-1.0.0-release-signed.app`：同一构建的正式发布包，供归档或后续提交应用市场使用。
+- `SubsonicPlayer-harmony-1.0.1-release-signed.hap`：已用华为发布证书与 Profile 签名的安装包，适合已开启开发者模式的兼容设备通过 `hdc` 安装。
+- `SubsonicPlayer-harmony-1.0.1-release-signed.app`：同一构建的正式发布包，供归档或后续提交应用市场使用。
 - `SHA256SUMS.txt`：上述两个文件的 SHA-256 校验值。
 
 ## 功能
@@ -20,7 +28,7 @@
 
 ## 兼容性与安装
 
-- 版本：`1.0.0（1000000）`，包名 `fun.lixs.subsonic.player`。
+- 版本：`1.0.1（1000001）`，包名 `fun.lixs.subsonic.player`。
 - 目标 HarmonyOS 6.0.1（API 21），发布 Profile 最低兼容 API 12；支持手机和平板。
 - 已在 HUAWEI Mate 60 Pro 真机验证安装、冷启动、曲库加载、音频播放与同步歌词。
 - 已在 MatePad Pro 13 模拟器验证横屏界面、曲库加载与音频播放。
@@ -32,7 +40,7 @@
 3. 解压下载包并校验 `SHA256SUMS.txt`，然后执行：
 
 ```powershell
-hdc install -r .\SubsonicPlayer-harmony-1.0.0-release-signed.hap
+hdc install -r .\SubsonicPlayer-harmony-1.0.1-release-signed.hap
 hdc shell aa start -a EntryAbility -b fun.lixs.subsonic.player
 ```
 
@@ -43,8 +51,8 @@ hdc shell aa start -a EntryAbility -b fun.lixs.subsonic.player
 ## 校验值
 
 ```text
-APP SHA-256  881fd08839f80bef845e7a66ed53659604307c8af250dc0e0b26003752990b29
-HAP SHA-256  b5e65af986836ea2be59b81560fb655ea5a0aa74ae1580d1d3d384d5bb1becf4
+APP SHA-256  cea746032b3792069cb26d4983546e86b1a1fddafc130dd3825f13cd48541ab8
+HAP SHA-256  a535d0d86d1e24b8789396c2c954c55b8031120b1618df0b198fa38a8c985862
 ```
 
 ## 源码
