@@ -98,6 +98,8 @@ public class SubsonicClient {
      */
     private boolean useToken = true;
     private boolean tokenFallbackDone;
+    /** 服务端自报类型：声屿兼容网关返回 type=xingyu，用于启用直连实时播放能力。 */
+    public volatile String serverType = "";
 
     public SubsonicClient(Settings.Service svc) {
         String lan = svc.lanUrl == null ? "" : svc.lanUrl.trim();
@@ -268,6 +270,8 @@ public class SubsonicClient {
                 String msg = err == null ? "未知错误" : err.optString("message", "未知错误");
                 throw new ApiException(code, msg);
             }
+            String type = resp.optString("type", "");
+            if (type != null && type.length() > 0) serverType = type;
             return resp;
         } catch (ApiException e) {
             throw e;

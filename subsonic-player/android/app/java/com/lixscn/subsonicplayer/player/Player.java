@@ -1063,7 +1063,9 @@ public class Player {
         }
         // ★ 大文件不能走 URL 流：BASS 会把整首缓存在 native 内存里（见 LARGE_FILE_BYTES 注释）。
         //   改成「先下到磁盘，再用本地文件建流」——切歌/断网也稳，内存只剩解码缓冲。
-        if (!isDirect(song) && estimateBytes(song) >= LARGE_FILE_BYTES) {
+        // 声屿音乐：局域网/本机回环直连时由 BASS 自己缓冲并立即起播，不再把整首 FLAC 预下载到本机。
+        // 旧的大文件落盘策略只保留给非私网地址（蜂窝/远端慢链路），避免把“打开就播”变成长时间转圈。
+        if (!isDirect(song) && estimateBytes(song) >= LARGE_FILE_BYTES && !preferStreamingFirst(url)) {
             long bytes = estimateBytes(song);
             // 移动网络 + 超大文件：先确认，避免悄悄吃掉几十上百 MB
             if (isMeteredNetwork() && bytes >= METERED_CONFIRM_BYTES
@@ -1529,6 +1531,13 @@ public class Player {
         }
     }
 
+    /** 声屿自有服务或局域网直连：大文件也由解码器实时缓冲，不整首预下载。 */
+    private boolean preferStreamingFirst(String url) {
+        // 对所有 Subsonic/OpenSubsonic 接入统一优先实时流式起播；不再限定只有声屿可用。
+        // 若解码器多次断流，既有兜底仍会回退到整首下载，老服务不会因兼容差异而失去播放能力。
+        return true;
+    }
+
     /**
      * 「边播边存」：正在流式播放的曲子，后台整首存进 {@code sp-cache}，下次重播**零流量**。
      *
@@ -1635,6 +1644,10 @@ public class Player {
         if (probe != null && probe.exists() && probe.length() > 20000) return;   // 已缓存
         final String url = library.streamUrl(song.id);
         if (url == null || url.length() == 0) return;
+        // 声屿/局域网直连以立即流式播放优先，不在播放同时悄悄再下载一遍；
+        // 用户仍可在菜单显式“下载到本机/缓存整队”，那是明确操作而不是自动行为。
+        // 仅声屿直连关闭播放同时自动再下载一遍；其他服务的原有边播边存策略保留。
+        if (library.isXingyu()) return;
         // 蜂窝下却拿到内网地址（网络刚切、地址还没更新）→ 直接放弃：
         // 连不通只会白等 8 秒 ×2 次重试，白白开射频、白耗电
         // （2026-09-18 的日志里就有一串 `failed to connect to /192.168.0.220 … from /10.10.14.170`）

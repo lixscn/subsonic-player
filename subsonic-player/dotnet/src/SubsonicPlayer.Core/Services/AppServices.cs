@@ -12,6 +12,8 @@ public static class AppServices
     public static IMusicService? Music { get; private set; }
     public static PlaybackService Playback { get; private set; } = null!;
     public static FavoritesService Favorites { get; } = new();
+    public static AutoUpdateService Update => _update;
+    private static readonly AutoUpdateService _update = new();
     public static LibraryDatabase Library { get; private set; } = null!;
 
     /// <summary>系统媒体集成（Windows SMTC / 移动端通知栏）。由各端 App 启动时注入。</summary>

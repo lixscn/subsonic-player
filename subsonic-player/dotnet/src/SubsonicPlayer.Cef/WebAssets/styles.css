@@ -4,22 +4,22 @@
        面板/内容/卡片这些**大面积透明色**用"主题墨色"（深、低饱和、只带一点色相），
        不透明度保持薄 ⇒ 底图照样透出来、不会变成贴上去的一块异色皮；
        描边/悬停那些**加亮**的层保持中性白，不然会把色相又拉花。 */
-    --bg-app: #0A0A0C;
-    --bg-surface: rgba(18, 18, 22, 0.82);
-    --bg-card: rgba(24, 26, 32, 0.72);
+    --bg-app: #0B0E15;
+    --bg-surface: rgba(21, 26, 38, 0.92);
+    --bg-card: rgba(27, 33, 48, 0.78);
     --bg-hover: rgba(255, 255, 255, 0.08);
     --bg-active: rgba(255, 255, 255, 0.14);
-    --border: rgba(255, 255, 255, 0.13);
+    --border: rgba(255, 255, 255, 0.09);
     --border-strong: rgba(255, 255, 255, 0.24);
-    --text-primary: #F5F5F7;
-    --text-secondary: #DCDCE4;
-    --text-muted: #B4B6C0;
-    --accent: #2DD4BF;
-    --accent-soft: rgba(45, 212, 191, 0.13);
-    --accent-text: #5EEAD4;
-    --accent-dim: #0F766E;
-    --overlay: rgba(10, 10, 12, 0.65);
-    --bg-main-glass: rgba(12, 13, 17, 0.24);   /* 主内容区半透明，透出动态封面底图 */
+    --text-primary: #EEF2F9;
+    --text-secondary: #CBD4E1;
+    --text-muted: #8D99AF;
+    --accent: #37E6B0;
+    --accent-soft: rgba(55, 230, 176, 0.13);
+    --accent-text: #7BF2D4;
+    --accent-dim: #0D8F73;
+    --overlay: rgba(11, 14, 21, 0.72);
+    --bg-main-glass: rgba(11, 14, 21, 0.35);   /* 主内容区半透明，透出动态封面底图 */
     /* 底图压暗层：以前是固定的 0.32→0.5 黑，把封面糊成一团灰；现在只压一点，
        底图的颜色和形状看得出来（用户：底图要再清一点）。 */
     --bg-scrim-1: rgba(12, 13, 17, 0.04);
@@ -2185,5 +2185,3 @@ body:not(.immersive) .content {
 .radio-icon-btn:hover { background: var(--bg-active); color: var(--text-primary); }
 .radio-icon-btn.danger:hover { color: #EF4444; }
 .radio-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 0; color: var(--text-muted); }
-
-

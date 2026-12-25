@@ -1,10 +1,12 @@
-# Build and sign a HarmonyOS AppGallery upload package using Huawei release materials.
+﻿# Build and sign a HarmonyOS AppGallery upload package using Huawei release materials.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File harmony\tools\build-release.ps1
 # Materials: D:\tools\harmony-signing (override -SigningDir). Private keys are never written to the repo.
 param(
     [string]$DevEco = 'D:\tools\DevEco Studio',
     [string]$SigningDir = 'D:\tools\harmony-signing',
-    [string]$ProfileName = 'SubsonicPlayer-Release.p7b'
+    [string]$ProfileName = 'SubsonicPlayer-Release.p7b',
+    [ValidateSet('default','website')]
+    [string]$Product = 'default'
 )
 $ErrorActionPreference = 'Stop'
 $harmony = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -12,7 +14,7 @@ $appJson = Get-Content -LiteralPath (Join-Path $harmony 'AppScope\app.json5') -R
 $versionName = [regex]::Match($appJson, '"versionName"\s*:\s*"([^"]+)"').Groups[1].Value
 $versionCode = [regex]::Match($appJson, '"versionCode"\s*:\s*(\d+)').Groups[1].Value
 if (-not $versionName -or -not $versionCode) { throw 'Cannot read versionName/versionCode from AppScope\app.json5' }
-$artifactBase = "SubsonicPlayer-harmony-$versionName"
+$artifactBase = if ($Product -eq 'website') { "XingyuMusic-harmony-$versionName-website-sideload" } else { "SubsonicPlayer-harmony-$versionName-appgallery" }
 $credPath = Join-Path $SigningDir 'signing-secrets.json'
 $profilePath = Join-Path $SigningDir $ProfileName
 $certPath = Join-Path $SigningDir 'SubsonicPlayer-Release.cer'
@@ -33,11 +35,11 @@ $env:JAVA_HOME = Join-Path $DevEco 'jbr'
 $env:PATH = "$DevEco\tools\hvigor\bin;$DevEco\tools\node;$DevEco\tools\ohpm\bin;$env:PATH"
 Push-Location $harmony
 try {
-    & $hvigor clean assembleApp --mode project -p product=default -p buildMode=release --no-daemon
+    & $hvigor clean assembleApp --mode project -p product=$Product -p buildMode=release --no-daemon
     if ($LASTEXITCODE -ne 0) { throw "hvigor release build failed (exit $LASTEXITCODE)" }
 } finally { Pop-Location }
 
-$unsignedApp = Join-Path $harmony 'build\outputs\default\harmony-default-unsigned.app'
+$unsignedApp = Join-Path $harmony "build\outputs\$Product\harmony-$Product-unsigned.app"
 if (-not (Test-Path -LiteralPath $unsignedApp)) { throw "Unsigned .app not found: $unsignedApp" }
 $dist = Join-Path $harmony 'dist'
 $work = Join-Path $dist 'work'

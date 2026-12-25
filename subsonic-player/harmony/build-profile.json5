@@ -8,9 +8,20 @@
         "targetSdkVersion": "6.0.1(21)",
         "runtimeOS": "HarmonyOS",
         "buildOption": {
+          "arkOptions": { "buildProfileFields": { "ENABLE_SELF_UPDATE": false, "DISTRIBUTION_CHANNEL": "appgallery" } },
           "strictMode": {
             "useNormalizedOHMUrl": true
           }
+        }
+      },
+      {
+        "name": "website",
+        "compatibleSdkVersion": "5.0.0(12)",
+        "targetSdkVersion": "6.0.1(21)",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "arkOptions": { "buildProfileFields": { "ENABLE_SELF_UPDATE": true, "DISTRIBUTION_CHANNEL": "website-sideload" } },
+          "strictMode": { "useNormalizedOHMUrl": true }
         }
       }
     ],
@@ -31,7 +42,8 @@
         {
           "name": "default",
           "applyToProducts": [
-            "default"
+              "default",
+              "website"
           ]
         }
       ]

@@ -164,6 +164,8 @@ public class MainActivity extends Activity implements Player.Listener {
             connectThenDiscover();
         }
         handleIntent(getIntent());
+        // 已配置服务器的正式客户端启动后自动检查声屿签名更新；首次安装由用户确认，不阻塞播放。
+        if (lib.isConfigured()) com.lixscn.subsonicplayer.core.UpdateManager.autoCheck(this);
     }
 
     /** 启动连接期间显示占位页，避免页面抢跑 */

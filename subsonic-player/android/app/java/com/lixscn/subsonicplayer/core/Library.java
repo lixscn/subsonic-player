@@ -81,6 +81,12 @@ public class Library {
         return client;
     }
 
+    /** 当前连接是否已识别为声屿音乐自有服务（标准 Subsonic type=xingyu 标识）。 */
+    public boolean isXingyu() {
+        SubsonicClient c = client;
+        return c != null && "xingyu".equals(c.serverType);
+    }
+
     public boolean isConfigured() {
         return client != null;
     }

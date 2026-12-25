@@ -1,0 +1,47 @@
+name: Publish independent client updates
+
+# 客户端自己的发布线，标签 client-v* 与桌面 v* / harmony-v* 分开。
+# 客户端固定读取 releases/latest/download/xingyu-<platform>-manifest.json；主源失败时回退 www.lixs.fun/updates/。
+on:
+  push:
+    tags: ['client-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch public mirror release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p gh-assets
+          base="https://www.lixs.fun/updates"
+          for name in \
+            xingyu-android-manifest.json \
+            xingyu-android-1.3.0.apk \
+            xingyu-android-1.3.0-from-0.4.1.delta \
+            xingyu-windows-manifest.json \
+            xingyu-windows-1.3.0-full.zip \
+            xingyu-harmony-manifest.json \
+            xingyu-harmony-1.3.0.hap
+          do
+            curl --fail --location --retry 4 --retry-delay 5 --connect-timeout 20 --max-time 900 \
+              "$base/$name" --output "gh-assets/$name"
+          done
+          sha256sum gh-assets/* > gh-assets/SHA256SUMS.txt
+          cat gh-assets/SHA256SUMS.txt
+
+      - name: Create standalone GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" gh-assets/* \
+            --latest \
+            --title "Independent client updates $TAG" \
+            --notes "官方客户端独立更新渠道。Android / Windows / HarmonyOS 官网侧载版均只访问 GitHub Releases 主源，失败时回退 https://www.lixs.fun/updates/ 。所有清单使用 RSA-3072/SHA-256 签名，载荷另有 SHA-256；旧音乐服务接入与原有产品保持不变，声屿只是可选连接方式。HarmonyOS 应用市场版不启用此渠道。"

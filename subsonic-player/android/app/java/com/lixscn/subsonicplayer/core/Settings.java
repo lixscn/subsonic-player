@@ -2,6 +2,7 @@ package com.lixscn.subsonicplayer.core;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import com.lixscn.subsonicplayer.ui.Theme;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -162,11 +163,11 @@ public class Settings {
     // ---------------- 偏好项 ----------------
 
     public String themeId() {
-        return sp.getString("themeId", "dark");
+        return sp.getString("themeId", Theme.defaultId());
     }
 
     public void setThemeId(String id) {
-        sp.edit().putString("themeId", id == null ? "dark" : id).apply();
+        sp.edit().putString("themeId", id == null ? Theme.defaultId() : id).apply();
     }
 
     public int accentIndex() {

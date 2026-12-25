@@ -65,6 +65,24 @@ public partial class App : Application
 
             SetupTray(window);
 
+            // 自动更新仅在 Windows 绿色版启用：原服务配置与界面不变，升级失败时静默留在当前版本。
+            if (OperatingSystem.IsWindows())
+            {
+                _ = System.Threading.Tasks.Task.Run(async () =>
+                {
+                    try
+                    {
+                        await System.Threading.Tasks.Task.Delay(3500);
+                        // 更新渠道固定为 GitHub Releases／www.lixs.fun，与当前音乐服务配置完全无关。
+                        var ready = await AppServices.Update.CheckAndStageAsync();
+                        if (ready is null) return;
+                        AppServices.Update.LaunchInstaller(ready, AppContext.BaseDirectory);
+                        Dispatcher.UIThread.Post(() => desktop.Shutdown());
+                    }
+                    catch (Exception ex) { LogException(ex); }
+                });
+            }
+
             // 关闭窗口 → 隐藏到托盘（不退出）
             window.Closing += (_, e) =>
             {

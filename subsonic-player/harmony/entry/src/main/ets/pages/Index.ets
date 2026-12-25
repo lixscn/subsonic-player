@@ -3,15 +3,18 @@ import { ApiClient, formatTime } from '../core/ApiClient';
 import { ConfigStore } from '../core/ConfigStore';
 import { DlnaController, DlnaDevice } from '../core/DlnaController';
 import { playerController } from '../core/PlayerController';
+import { SideUpdate, SideUpdateResult } from '../core/SideUpdate';
+import BuildProfile from 'BuildProfile';
 import { Album, LyricLine, Lyrics, ServerConfig, Song } from '../model/Models';
 
-const COLOR_BG: string = '#0B1114';
-const COLOR_SURFACE: string = '#142126';
-const COLOR_SURFACE_ALT: string = '#1C2E35';
-const COLOR_TEXT: string = '#EEF6F4';
-const COLOR_DIM: string = '#8FA8A5';
-const COLOR_ACCENT: string = '#19D6A0';
-const COLOR_ERROR: string = '#FF8A80';
+// 统一视觉配色；产品名、原有接入与功能保持不变。
+const COLOR_BG: string = '#0B0E15';
+const COLOR_SURFACE: string = '#10141E';
+const COLOR_SURFACE_ALT: string = '#151A26';
+const COLOR_TEXT: string = '#EEF2F9';
+const COLOR_DIM: string = '#8D99AF';
+const COLOR_ACCENT: string = '#37E6B0';
+const COLOR_ERROR: string = '#FF6B81';
 const PRIVACY_URL: string = 'https://www.lixs.fun/privacy-harmony.html';
 const REPORT_EMAIL: string = '67689480@qq.com';
 
@@ -293,6 +296,7 @@ struct Index {
         return;
       }
       this.statusText = '已连接';
+      this.checkSideloadUpdate();
       await this.loadDiscover();
     } catch (err) {
       let message: string = err instanceof Error ? err.message : String(err);
@@ -311,6 +315,24 @@ struct Index {
     } catch (err) {
       let message: string = err instanceof Error ? err.message : String(err);
       this.homeError = '发现页加载失败：' + message;
+    }
+  }
+
+  /**
+   * 只有官网侧载产品（website）才启用；应用市场产品 default 在编译与运行期均不会进入此逻辑。
+   * 公开 HarmonyOS SDK 不向第三方应用开放 installBundle，因此这里完成下载/验签后只能提示用户通过系统安装界面安装 HAP。
+   */
+  private async checkSideloadUpdate(): Promise<void> {
+    if (!BuildProfile.ENABLE_SELF_UPDATE || this.ctx === null) {
+      return;
+    }
+    try {
+      let result: SideUpdateResult = await SideUpdate.checkAndDownload('1.3.0', this.ctx.cacheDir + '/updates');
+      if (result.available) {
+        this.homeError = '新版本 ' + result.versionName + ' 已下载并通过签名校验。请用系统文件管理打开以下安装包并由系统确认安装：' + result.path;
+      }
+    } catch (err) {
+      // 更新服务不可用不影响原有服务播放；静默保留当前版本。
     }
   }
 
@@ -679,7 +701,7 @@ struct Index {
             .fontSize(19)
             .fontColor(COLOR_TEXT)
             .fontWeight(FontWeight.Medium)
-          Text('这是原生 HarmonyOS 客户端，使用 ArkTS / ArkUI / AVPlayer。\n连接你自己的 Subsonic 或 OpenSubsonic 服务器开始播放。')
+        Text('这是原生 HarmonyOS 客户端，使用 ArkTS / ArkUI / AVPlayer。\n连接你自己的 Subsonic 或 OpenSubsonic 服务器开始播放。')
             .fontSize(14)
             .fontColor(COLOR_DIM)
             .textAlign(TextAlign.Center)
@@ -1032,7 +1054,7 @@ struct Index {
             .fontColor(COLOR_TEXT)
             .width('100%')
             .margin({ bottom: 4 })
-          Text('支持 Subsonic / OpenSubsonic（Navidrome、Gonic 等）。内网优先，失败自动尝试外网。')
+        Text('支持 Subsonic / OpenSubsonic（Navidrome、Gonic 等）。内网优先，失败自动尝试外网。')
             .fontSize(13)
             .fontColor(COLOR_DIM)
             .lineHeight(20)
@@ -1092,7 +1114,7 @@ struct Index {
           }
           .width('100%')
           .padding(16)
-          .backgroundColor(COLOR_SURFACE)
+        .backgroundColor(COLOR_SURFACE)
           .borderRadius(14)
           .margin({ top: 24 })
 

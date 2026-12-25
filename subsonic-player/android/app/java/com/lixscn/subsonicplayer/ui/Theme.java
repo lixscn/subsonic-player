@@ -50,6 +50,7 @@ public final class Theme {
     }
 
     // ============ 主题 id（与桌面版 THEME_ORDER 一致） ============
+    public static final String ID_XINGYU = "xingyu";
     public static final String ID_DARK = "dark";
     public static final String ID_LIGHT = "light";
     public static final String ID_FOREST = "forest";
@@ -77,6 +78,11 @@ public final class Theme {
 
     // ============ 6 套内置主题（顺序 = 设置页展示顺序 = THEME_ORDER） ============
     private static final Colors[] THEMES = new Colors[]{
+            // 声屿视觉：只统一配色，不改变产品名称和原有服务接入。
+            make(ID_XINGYU, "声屿", true,
+                    0xFF0B0E15, 0xFF10141E, 0xFF151A26, 0xFF222B3A,
+                    0xFFEEF2F9, 0xFF8D99AF, 0xFF5F6B80,
+                    0xFF37E6B0, 0xFF06271E, 0xFFFF6B81, 0xFF37E6B0),
             // ---- 深邃黑（dark，默认）：:root 即该主题 ----
             make(ID_DARK, "深邃黑", true,
                     0xFF0A0A0C,   // --bg-app: #0A0A0C
@@ -198,12 +204,12 @@ public final class Theme {
                 }
             }
         }
-        return THEMES[0]; // dark
+        return THEMES[0]; // xingyu
     }
 
-    /** 默认主题 id：dark。 */
+    /** 默认主题 id：xingyu（仅默认配色，用户仍可切回原主题）。 */
     public static String defaultId() {
-        return ID_DARK;
+        return ID_XINGYU;
     }
 
     /** 可选强调色列表（不含「跟随主题」）。null 项表示「跟随主题」——本实现中为第 0 项。 */

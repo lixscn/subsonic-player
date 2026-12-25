@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>声屿音乐 · 自托管私人音乐库与原生客户端</title><style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b0e15;color:#eef2f9;font:16px/1.75 "Segoe UI","Microsoft YaHei",sans-serif}main{max-width:980px;margin:auto;padding:64px 24px}small,em{color:#8d99af}.brand{color:#37e6b0;letter-spacing:.16em;font-weight:700}h1{font-size:clamp(36px,7vw,68px);line-height:1.15;margin:20px 0}h2{margin-top:52px;border-top:1px solid #222b3a;padding-top:28px}.lead{font-size:20px;max-width:780px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:28px 0}.card{background:#10141e;border:1px solid #222b3a;border-radius:16px;padding:22px}.tag{color:#37e6b0;font-size:13px}.btn{display:inline-block;padding:11px 20px;border-radius:10px;background:#37e6b0;color:#06271e;text-decoration:none;font-weight:700}.btn.alt{background:#151a26;color:#eef2f9}code{background:#151a26;padding:2px 6px;border-radius:5px;color:#b3eede}li{margin:7px 0}a{color:#37e6b0}</style></head><body><main>
+<div class="brand">声屿音乐 · XINGYU MUSIC</div><h1>自己的音乐，<br>放在自己的地方。</h1>
+<p class="lead">声屿音乐是一套独立的自托管私人音乐库：曲库索引、封面、歌词、原始音频与按需转码都由自己的 Docker 服务完成。Web 与原有原生播放器都能接入，源码与数据留在自己手里。</p>
+<div class="cards">
+<section class="card"><div class="tag">WEB · 即开即用</div><h3>浏览器曲库</h3><p>深色封面驱动界面、搜索、收藏、歌单、同步歌词与队列。</p><a class="btn" href="/docs/DEPLOY.md">部署自己的声屿</a></section>
+<section class="card"><div class="tag">ANDROID · 1.3.0</div><h3>原 Android 客户端</h3><p>保留原有界面与全部服务，新增声屿可选接入、实时流播放与增量自更新。</p><a class="btn" href="/downloads/XingyuMusic-android-1.3.0.apk">下载 APK</a></section>
+<section class="card"><div class="tag">WINDOWS · 1.3.0</div><h3>Windows 绿色版</h3><p>保留原有服务接入与界面习惯，统一配色，支持退出后自动替换重启。</p><a class="btn" href="/downloads/XingyuMusic-win-x64-1.3.0.zip">下载 ZIP</a></section>
+<section class="card"><div class="tag">HARMONYOS · 1.3.0</div><h3>鸿蒙双发行版</h3><p>应用市场版由华为市场更新；官网侧载版提供应用内检查、下载、验签并提示由系统文件管理确认安装。</p><a class="btn" href="/downloads/XingyuMusic-harmony-1.3.0-website-sideload.hap">下载官网侧载 HAP</a><p><em>应用市场版请通过华为应用市场获取，不要用侧载包覆盖市场安装。</em></p></section>
+</div>
+<h2>接入声屿，不换掉原来的客户端</h2><p>Android、Windows、HarmonyOS 播放器仍保留原有 Navidrome、Gonic、Jellyfin、Emby、Plex、AudioStation 等服务。声屿只是新增的一种可选接入，类似 Music Tag Web：选择 Subsonic／OpenSubsonic，填写服务器地址、用户名与声屿兼容口令即可。声屿兼容 REST 1.16.1，JSON／XML、认证、搜索、专辑、歌词、封面、播放历史上报与 Range 音频流均由自有服务处理。</p>
+<h2>部署属于你的声屿</h2><p>任意支持 Docker Compose 的 Linux／NAS 都可以。挂载只读音乐目录，生成自己的登录散列、会话密钥与兼容口令，不提交密钥、不依赖第三方云服务。</p>
+<p><a class="btn alt" href="/docs/DEPLOY.md">阅读完整部署与发布说明</a></p>
+<h2>官方客户端更新独立发布</h2><p>客户端更新不依赖声屿或任何音乐服务。官方固定从 <a href="https://github.com/lixscn/subsonic-player/releases">GitHub Releases</a> 获取 RSA 签名清单与安装包，不可用时回退 www.lixs.fun 官方镜像。Android 优先下载块级差分，旧包本机还原后再校对新包哈希；客户端只内置公钥。鸿蒙应用市场版由应用市场升级，官网侧载版走独立验签更新。</p>
+<p><small>提醒：当前服务端直连为 HTTP；跨网络请使用 Tailscale/WireGuard 等私有网络。应用市场版与官网侧载版是不同发行渠道，更新互不替代。第三方格式兼容及 BASS 许可按各自原项目条款执行。</small></p>
+</main></body></html>
