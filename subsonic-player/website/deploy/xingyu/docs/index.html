@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>部署与接入知识库 — 声屿音乐</title>
+<meta name="description" content="声屿音乐自托管平台知识库：Docker Compose 部署、登录配置生成、Web 曲库与 Subsonic / OpenSubsonic 客户端接入、DLNA 投送、升级与备份。">
+<meta name="theme-color" content="#08110f">
+<link rel="canonical" href="https://www.lixs.fun/xingyu/docs/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="声屿音乐">
+<meta property="og:title" content="部署与接入知识库 — 声屿音乐">
+<meta property="og:description" content="在 NAS 或服务器上部署声屿音乐平台，并接入浏览器、标准 Subsonic 客户端与 DLNA 设备。">
+<meta property="og:url" content="https://www.lixs.fun/xingyu/docs/">
+<link rel="stylesheet" href="/xingyu/styles.css">
+<link rel="stylesheet" href="/xingyu/docs/docs.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/xingyu/" aria-label="声屿音乐首页">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 19.5c2.2-5 4.1-7.2 5.7-6.6 1.6.5 1.4 3.6 3 4.3 1.4.6 2.8-1 4.8-4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="19.5" r="1.4" fill="currentColor"/></svg>
+      <span>声屿音乐</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="/xingyu/#features">平台能力</a>
+      <a href="/xingyu/#flow">工作方式</a>
+      <a href="/xingyu/#access">接入方式</a>
+      <a href="/xingyu/#deploy">部署</a>
+      <a class="nav-cta active" href="/xingyu/docs/" aria-current="page">知识文档</a>
+    </nav>
+  </div>
+</header>
+
+<main class="doc-main">
+  <div class="wrap">
+    <div class="doc-hero">
+      <p class="eyebrow">Knowledge Base · Self-hosted</p>
+      <h1>部署与接入知识库</h1>
+      <p class="lead">声屿音乐是运行在 NAS 或服务器上的自托管音乐库平台。本页说明如何准备环境、启动服务，并让浏览器、标准 Subsonic 客户端与 DLNA 设备接入同一套曲库。</p>
+      <div class="doc-meta">
+        <span>平台：声屿音乐</span>
+        <span>部署方式：Docker Compose</span>
+        <span>默认端口：18081</span>
+        <span>运行数据：runtime/</span>
+      </div>
+    </div>
+
+    <div class="doc-layout">
+      <aside class="toc" aria-label="本页目录">
+        <p class="toc-title">本页目录</p>
+        <a href="#overview">概述</a>
+        <a href="#prepare">准备与启动</a>
+        <a href="#access">接入与使用</a>
+        <a href="#upgrade">升级与备份</a>
+        <a href="#boundary">平台与客户端边界</a>
+        <p class="toc-note">音乐目录只读挂载<br>运行数据保存在 <code>runtime/</code></p>
+      </aside>
+
+      <article class="doc-body">
+        <section id="overview" class="doc-section">
+          <h2><span class="num">01</span>概述</h2>
+          <p>声屿音乐是一套独立的自托管私人音乐库：一个 Docker 容器提供 <strong>Web 曲库</strong>、<strong>原始音频 / 按需转码</strong>、<strong>DLNA</strong> 与标准 <strong>Subsonic 兼容入口</strong>。音乐目录以只读方式挂载，容器绝不改写源文件；曲库索引、缓存、日志与配置保存在 <code>runtime/</code> 目录。</p>
+          <div class="doc-access-grid">
+            <div class="doc-access"><b>Web 曲库</b><span>浏览器打开即可浏览、搜索与播放，无需安装客户端。</span></div>
+            <div class="doc-access"><b>Subsonic / OpenSubsonic</b><span>任何兼容协议的播放器都可以加入这台服务器。</span></div>
+            <div class="doc-access"><b>DLNA / UPnP</b><span>向局域网内的电视、音箱与功放投送播放。</span></div>
+            <div class="doc-access"><b>原始音频 · 按需转码</b><span>常见格式直出，DSF / APE 等自动转为 FLAC 并缓存。</span></div>
+          </div>
+        </section>
+
+        <section id="prepare" class="doc-section">
+          <h2><span class="num">02</span>准备与启动</h2>
+          <p>适用于任何支持 Docker Compose 的 Linux / NAS 环境。</p>
+          <ol>
+            <li>将本项目目录放到宿主机，例如 <code>/opt/xingyu</code>；音乐目录<strong>只读挂载</strong>，容器绝不改写源文件。</li>
+            <li>创建持久目录并限制权限：<code>mkdir -p runtime/{covers,cache,logs} &amp;&amp; chmod 700 runtime</code>。</li>
+            <li>生成登录配置（不要把真实散列、口令或密钥提交到仓库）：</li>
+          </ol>
+          <div class="doc-code">
+            <div class="doc-code-head"><i></i><span>生成 Web 登录配置与兼容口令</span></div>
+<pre><code>python3 - &lt;&lt;'PY'
+import os,base64,hashlib,getpass
+p=getpass.getpass('Web 登录密码: ')
+salt=os.urandom(16); h=hashlib.pbkdf2_hmac('sha256',p.encode(),salt,260000)
+print('LIBRARY_PASSWORD_HASH=pbkdf2_sha256$260000$%s$%s'%(base64.b64encode(salt).decode(),base64.b64encode(h).decode()))
+print('LIBRARY_SESSION_SECRET='+base64.b64encode(os.urandom(32)).decode())
+print('LIBRARY_COMPAT_PASSWORD='+base64.b64encode(os.urandom(18)).decode())
+PY</code></pre>
+          </div>
+          <ol start="4">
+            <li>将输出写入 <code>runtime/web.env</code>（权限 <code>0600</code>）。Docker Compose 会插值 <code>$</code>，因此散列中的每个 <code>$</code> 都要写成 <code>$$</code>。<code>LIBRARY_COMPAT_PASSWORD</code> 是播放器兼容入口的独立口令，不是 Web 登录散列，也不写入仓库。</li>
+            <li>编辑 <code>docker-compose.yml</code>：媒体目录指向自己的音乐文件夹；<code>LIBRARY_PORT</code> 默认 <code>18081</code>。容器使用 <code>network_mode: host</code>，因为 SSDP / DLNA 需要组播。Windows Docker Desktop 或非 Linux 环境需自行调整网络和挂载。</li>
+            <li>启动并检查：</li>
+          </ol>
+          <div class="doc-code">
+            <div class="doc-code-head"><i></i><span>启动平台并检查健康状态</span></div>
+<pre><code>docker compose up -d --build
+curl http://127.0.0.1:18081/healthz</code></pre>
+          </div>
+          <p>首次启动会扫描曲库，进度显示在 Web 左下角与 <code>runtime/logs/library.log</code>。打开 <code>http://服务器IP:18081/</code>，使用 <code>admin</code> 和步骤 3 设置的 Web 密码登录。</p>
+          <div class="doc-callout"><strong>提示：</strong>真实口令、会话密钥与 <code>web.env</code> 只保存在自己的机器上，不要提交到代码仓库或放进公开文档。</div>
+        </section>
+
+        <section id="access" class="doc-section">
+          <h2><span class="num">03</span>接入与使用</h2>
+          <p>声屿不绑定某个播放器：它把文件索引、封面歌词、转码缓存、协议接口和投送能力集中在平台侧，任何兼容客户端都可以接入。</p>
+          <ul>
+            <li><strong>浏览器访问：</strong><code>http://服务器IP:18081/</code>，无需安装客户端。局域网可直接使用；跨网络建议通过 Tailscale / WireGuard 等私有网络，不建议直接暴露到公网明文 HTTP。</li>
+            <li><strong>原生客户端：</strong>添加服务器时选择原有 <strong>Subsonic / OpenSubsonic</strong> 类型，填写 <code>http://服务器IP:18081</code>、用户名 <code>admin</code>、口令为 <code>LIBRARY_COMPAT_PASSWORD</code>；无需替换客户端、切换品牌或删除原有服务。</li>
+            <li><strong>协议兼容：</strong>服务端兼容 Subsonic REST 1.16.1；Android / Harmony 使用 JSON，Windows 使用 XML；<code>/rest/stream</code> 支持 HEAD 与单段 Range 206。常见格式直出，DSF / APE 等自动按需转 FLAC 并缓存。</li>
+            <li><strong>DLNA 投送：</strong>电视 / 音箱使用 DLNA 投送；Web、客户端与 DLNA 读取同一个自有 SQLite 曲库。</li>
+          </ul>
+        </section>
+
+        <section id="upgrade" class="doc-section">
+          <h2><span class="num">04</span>升级与备份</h2>
+          <ul>
+            <li><strong>升级服务：</strong>先备份 <code>runtime/library.db</code> 与 <code>runtime/web.env</code>，再同步代码并执行 <code>docker compose up -d --build</code>；媒体目录始终只读。</li>
+            <li><strong>转码缓存：</strong>可以直接重建，不属于必须备份的数据。</li>
+            <li><strong>数据位置：</strong>曲库索引、配置、缓存与日志都集中在 <code>runtime/</code>，迁移时保留该目录即可。</li>
+          </ul>
+        </section>
+
+        <section id="boundary" class="doc-section">
+          <h2><span class="num">05</span>平台与客户端边界</h2>
+          <p>声屿只负责音乐库平台本身。播放器客户端及其更新公告、更新记录由 <strong>Subsonic Player 客户端官网</strong>独立维护；本知识库只说明平台部署与协议接入，不发布客户端版本和安装包。</p>
+          <div class="doc-end">
+            <a class="btn primary" href="https://www.lixs.fun/">前往客户端官网</a>
+            <a class="btn" href="/xingyu/">返回声屿平台首页</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div>
+      <div class="footer-brand">声屿音乐</div>
+      <p class="footer-note">自托管私人音乐库平台 · Web · Subsonic / OpenSubsonic · DLNA</p>
+    </div>
+    <div class="footer-links">
+      <a href="/xingyu/#features">平台能力</a>
+      <a href="/xingyu/#flow">工作方式</a>
+      <a href="/xingyu/#access">接入方式</a>
+      <a href="/xingyu/docs/">部署与接入知识库</a>
+    </div>
+  </div>
+  <div class="wrap copy">声屿音乐 · 音乐文件与播放数据由部署者自行保管。第三方格式与协议实现遵循各自项目条款。</div>
+</footer>
+</body>
+</html>
