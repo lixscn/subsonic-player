@@ -35,6 +35,8 @@ public final class MediaCache {
      * 超出后仍按「最久未使用」淘汰，不会无限涨。
      */
     public static final long MAX_BYTES = 4L * 1024 * 1024 * 1024;
+    /** 自动缓存保留 45 天：久不重播的旧曲目自动释放空间，无需用户手动清。 */
+    private static final long MAX_AGE_MS = 45L * 24 * 3600 * 1000;
 
     private MediaCache() {
     }
@@ -120,6 +122,10 @@ public final class MediaCache {
             if (!f.isFile()) continue;
             // 中断的下载残片：超过 1 小时直接删
             if (f.getName().endsWith(".part") && now - f.lastModified() > 3600_000L) {
+                f.delete();
+                continue;
+            }
+            if (!f.getName().endsWith(".part") && now - f.lastModified() > MAX_AGE_MS) {
                 f.delete();
                 continue;
             }

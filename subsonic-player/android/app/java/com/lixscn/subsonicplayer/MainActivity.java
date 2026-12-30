@@ -146,8 +146,11 @@ public class MainActivity extends Activity implements Player.Listener {
         player.restoreLastQueue();
         if (savedInstanceState == null) player.autoResumeIfKilled();
 
-        // 无配置时先尝试从外部目录导入配置文件（换机/批量部署/自动化联调用）
-        if (!lib.isConfigured()) {
+        // 外部 server.json 存在时优先导入并设为当前服务（换机/批量部署/已有安装也可通过 adb push 更新）；
+        // 导入成功后会立即删除该文件，因此不会影响之后在界面里手动切换服务。
+        if (!lib.isConfigured()
+                || com.lixscn.subsonicplayer.core.ConfigImport.configFile(this) != null
+                && com.lixscn.subsonicplayer.core.ConfigImport.configFile(this).exists()) {
             int n = com.lixscn.subsonicplayer.core.ConfigImport.importIfPresent(this);
             if (n > 0) lib.rebuildClient();
         }

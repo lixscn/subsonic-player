@@ -45,6 +45,7 @@ public class Item {
     public int bitrate;
     public long size;
     public long playCount;
+    public String lastPlayed = "";
 
     public String suffix = "";
     public String contentType = "";

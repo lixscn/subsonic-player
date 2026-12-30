@@ -384,6 +384,7 @@ public class SubsonicClient {
         it.size = lnum(o, "size");
         it.genre = clean(str(o, "genre"));
         it.playCount = lnum(o, "playCount");
+        it.lastPlayed = str(o, "played");
         it.rating = num(o, "userRating");
         it.path = str(o, "path");
         it.starred = isStarred(o);
@@ -422,6 +423,7 @@ public class SubsonicClient {
         it.starred = isStarred(o);
         it.starredAt = it.starred ? str(o, "starred") : "";
         it.playCount = lnum(o, "playCount");
+        it.lastPlayed = str(o, "played");
         if (it.coverArt.length() == 0 && it.id.length() > 0) it.coverArt = "al-" + it.id;
         String sub = it.artist;
         if (it.year > 0) sub = sub.length() > 0 ? sub + " · " + it.year : String.valueOf(it.year);
@@ -865,7 +867,9 @@ public class SubsonicClient {
     }
 
     public boolean scrobble(String songId, boolean submissionMs) throws Exception {
-        call("scrobble", "&id=" + Http.enc(songId) + "&submission=" + (submissionMs ? "true" : "false"));
+        call("scrobble", "&id=" + Http.enc(songId)
+                + "&time=" + System.currentTimeMillis()
+                + "&submission=" + (submissionMs ? "true" : "false"));
         return true;
     }
 

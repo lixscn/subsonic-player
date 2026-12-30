@@ -73,6 +73,8 @@ public class PlaybackService extends Service implements Player.Listener {
     private int btLineIndex = -1;
     /** 上次看到的歌词模式（设置页改完要能立刻生效，不必等换歌） */
     private int btMode = -1;
+    /** 切歌时播放器还在建流，先发的是暂停态元数据；真正起播后需要再把标题/时长重发一次。 */
+    private boolean metadataRefreshPending;
 
     private BroadcastReceiver noisyReceiver;
 
@@ -465,6 +467,9 @@ public class PlaybackService extends Service implements Player.Listener {
                     .putString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION, album)
                     .putLong(MediaMetadata.METADATA_KEY_DURATION, Math.max(0, durationMs));
             if (cur != null) {
+                if (cur.id != null && cur.id.length() > 0) {
+                    md.putString(MediaMetadata.METADATA_KEY_MEDIA_ID, cur.id);
+                }
                 if (cur.artist != null && cur.artist.length() > 0) {
                     md.putString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST,
                             cleanText(cur.artist, "未知艺术家"));
@@ -535,6 +540,7 @@ public class PlaybackService extends Service implements Player.Listener {
         // ★ 同一首歌的 onTrackChanged 可能触发多次（恢复队列/续播/界面刷新），
         //   不能每次清空重载，否则会重复发请求、歌词也会闪回去。
         btMode = Settings.get(this).btLyricsMode();
+        metadataRefreshPending = song != null;
         String songId = song == null || song.id == null ? "" : song.id;
         if (!songId.equals(btLyricsSongId)) {
             btLine = "";
@@ -706,10 +712,24 @@ public class PlaybackService extends Service implements Player.Listener {
         //   现在：状态没变且距上次不足 1 秒就跳过；metadata 只在曲目/推送状态真正变化时才重建
         //   （见 onTrackChanged / onCastChanged 里的 updateSessionState）。
         long now = android.os.SystemClock.elapsedRealtime();
+        boolean wasSessionPlaying = lastSessionPlaying;
         if (playing != lastSessionPlaying || now - lastSessionAt >= 1000) {
             lastSessionPlaying = playing;
             lastSessionAt = now;
             updateSessionProgress(playing, positionMs);
+        }
+        // 切歌时 notifyTrack 先于建流完成触发，当时 player.isPlaying() 仍是 false，
+        // 蓝牙栈收到的是 PAUSED 状态的元数据。部分车机/音箱只在 PLAYING 状态下读取标题，
+        // 所以真正出声后要再把当前标题、歌手、真实时长重发一次。
+        if (playing && player.isPlaying() && (metadataRefreshPending || !wasSessionPlaying)) {
+            metadataRefreshPending = false;
+            Item cur = player.current();
+            updateSessionState();
+            if (cur != null) {
+                PlayLog.i(TAG, "播放已开始 → 重发 MediaSession 元数据 song=" + cur.id
+                        + " title=" + cleanText(cur.title)
+                        + " dur=" + player.durationMs());
+            }
         }
         // 播放状态切换时刷新通知（按钮图标需要变）
         if (playing != lastPlaying) {
