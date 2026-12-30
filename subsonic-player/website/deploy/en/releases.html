@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Update Announcement &amp; Release History — Subsonic Player</title>
+<meta name="description" content="Subsonic Player client update announcements, release notes and version history. Android 1.3.1 adds progressive disk-backed playback, releases the BASS Native buffer on handoff and fixes Bluetooth metadata.">
+<meta name="theme-color" content="#0e1116">
+<link rel="canonical" href="https://www.lixs.fun/en/releases.html">
+<link rel="alternate" hreflang="zh-CN" href="https://www.lixs.fun/releases.html">
+<link rel="alternate" hreflang="en" href="https://www.lixs.fun/en/releases.html">
+<link rel="alternate" hreflang="x-default" href="https://www.lixs.fun/releases.html">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/en/">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+      <span>Subsonic Player</span>
+    </a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="/en/#features">Features</a>
+      <a href="/en/#download">Download</a>
+      <a href="/en/releases.html">Announcement</a>
+      <a href="/en/releases.html#history">Changelog</a>
+      <a href="/xingyu/">Xingyu platform</a>
+      <a href="/releases.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      <a class="ghost" href="https://github.com/lixscn/subsonic-player" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="release-page">
+  <div class="wrap">
+    <p class="eyebrow">Client Release Notes</p>
+    <h1>Update announcement &amp; release history</h1>
+    <p class="lead">This page records announcements, release notes and version history for the <strong>Subsonic Player client</strong>. Xingyu Music is a separate, self-hosted music library platform — see the <a href="/xingyu/">Xingyu platform page</a> for its deployment and protocol capabilities.</p>
+    <nav class="release-toc" aria-label="On this page">
+      <a href="#v1-3-1">Latest: Android 1.3.1 (2026-12-30)</a>
+      <a href="#v1-3-0">1.3.0 (2026-12-25)</a>
+      <a href="#v1-2-1">1.2.1 (2026-12-20)</a>
+      <a href="/en/#download">Download latest</a>
+    </nav>
+
+    <article class="release-card" id="v1-3-1">
+      <div class="release-top">
+        <span class="release-pill">Latest announcement</span>
+        <span class="release-date">2026-12-30</span>
+        <div class="release-meta"><span>Android 1.3.1</span><span>versionCode 10301</span><span>Original quality preserved</span></div>
+      </div>
+      <h2>Android 1.3.1: progressive playback to disk and BASS Native buffer release</h2>
+      <p>This release keeps original audio quality and does not transcode. Original-quality files over 32 MiB now play while downloading and are written to the playback cache, with BASS read-ahead limited; after the file lands on disk playback switches to a local stream and releases the full-track URL buffer. It also fixes intermittent missing track titles on Bluetooth receivers.</p>
+      <h3 class="release-subhead">What changed</h3>
+      <ul class="release-notes">
+        <li><strong>Play while downloading, write to disk:</strong> large files stream through a local loopback proxy while a single upstream request fills the playback cache. BASS read-ahead is limited to roughly 1.25× playback rate plus a ~6 second initial burst instead of retaining the whole file in Native memory at once.</li>
+        <li><strong>Seamless switch to local stream:</strong> once the file is fully on disk, playback switches at the current position and releases the BASS URL stream's full-track memory buffer. The cached file remains for zero-traffic replays.</li>
+        <li><strong>Pause cleanup and resource sampling:</strong> paused streams and decoders are released after 30 seconds. Per-minute log samples record threads, file descriptors, RSS, Native and Java memory.</li>
+        <li><strong>Bluetooth metadata:</strong> added <code>MEDIA_ID</code> and re-send complete title, artist and duration once playback actually starts or resumes, fixing intermittent missing titles on some car head units and Bluetooth speakers.</li>
+        <li><strong>Also included:</strong> play count and last-played fields, client millisecond timestamps for <code>scrobble</code>, external <code>server.json</code> configuration import, and 45-day playback-cache cleanup.</li>
+        <li><strong>Delivery:</strong> 1.3.0 clients can update through the block-level delta; other versions download the full APK. Update manifests are signed with RSA-3072 / SHA-256.</li>
+      </ul>
+      <div class="release-foot">
+        <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.1.apk" download>Download Android 1.3.1</a>
+        <a class="btn" href="/en/#updates">Back to announcement</a>
+      </div>
+      <p class="release-hash">APK: 5,428,876 bytes · SHA-256 0384b1f661f736919a28b7d52fabec195ee44e6e063fc7bdf08ec4b940a70d11 · 1.3.0→1.3.1 delta: 259,908 bytes</p>
+    </article>
+
+    <h2 id="history" class="release-subhead">Release history</h2>
+    <ul class="release-list">
+      <li class="release-item" id="v1-3-0">
+        <div class="ver">1.3.0<small>2026-12-25 · Android / Windows / HarmonyOS</small></div>
+        <div>
+          <h4>Independent client updates and optional Xingyu integration</h4>
+          <ul>
+            <li>Client updates are independent of the music service: GitHub Releases is the primary source with a website mirror fallback; manifests use RSA-3072 / SHA-256 signatures.</li>
+            <li>Android supports block-level delta updates and verifies the rebuilt APK hash; Windows supports overlay delta packages; HarmonyOS ships separate store and website sideload channels.</li>
+            <li>All existing Subsonic / Navidrome / Gonic / Jellyfin / Emby / Plex / AudioStation connections remain; Xingyu is an optional server type and does not replace existing features.</li>
+            <li>Refreshed Windows palette, streaming-first playback across services, and optional Xingyu server support on Android / HarmonyOS.</li>
+          </ul>
+          <p><a href="https://github.com/lixscn/subsonic-player/releases/tag/client-v1.3.0" rel="noopener">GitHub Release client-v1.3.0</a></p>
+        </div>
+      </li>
+      <li class="release-item" id="v1-2-1">
+        <div class="ver">1.2.1<small>2026-12-20 · Windows</small></div>
+        <div>
+          <h4>Desktop connection stability</h4>
+          <p>Read-only requests retry with backoff when responses are interrupted, reducing list and playlist load failures on unstable links.</p>
+          <p><a href="https://github.com/lixscn/subsonic-player/releases/tag/v1.2.1" rel="noopener">GitHub Release v1.2.1</a></p>
+        </div>
+      </li>
+      <li class="release-item" id="v1-2-0">
+        <div class="ver">1.2.0<small>2026-12-20 · Windows</small></div>
+        <div>
+          <h4>Desktop update pipeline</h4>
+          <p>Fixes to the automatic update release workflow; shipped the overlay updater that replaces files after the main app exits.</p>
+          <p><a href="https://github.com/lixscn/subsonic-player/releases/tag/v1.2.0" rel="noopener">GitHub Release v1.2.0</a></p>
+        </div>
+      </li>
+      <li class="release-item" id="v1-1-0">
+        <div class="ver">1.1.0<small>2026-08-23 · client</small></div>
+        <div>
+          <h4>Multiple server types and settings</h4>
+          <p>Service type selection (Subsonic / Navidrome / Jellyfin / Gonic / Emby / Plex / AudioStation) in settings with persistent storage.</p>
+        </div>
+      </li>
+      <li class="release-item" id="v1-0-0">
+        <div class="ver">1.0.0<small>2026-08-17 · client</small></div>
+        <div>
+          <h4>First stable release</h4>
+          <p>Library browsing, smart recommendations, favorites, playback queue and desktop tray interactions.</p>
+        </div>
+      </li>
+    </ul>
+    <p class="changelog-note">Older builds, source archives and offline packages are available on <a href="https://github.com/lixscn/subsonic-player/releases" rel="noopener">GitHub Releases</a>. Client and Xingyu platform release records are maintained separately; this page covers the Subsonic Player client only.</p>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div>
+      <strong>Subsonic Player</strong>
+      <p>A player for self-hosted music servers · Windows / Android / HarmonyOS</p>
+    </div>
+    <div class="footer-links">
+      <a href="/en/releases.html">Changelog</a>
+      <a href="/xingyu/">Xingyu platform</a>
+      <a href="https://github.com/lixscn/subsonic-player/releases" rel="noopener">GitHub Releases</a>
+      <a href="/releases.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      <a href="/en/">Home</a>
+    </div>
+  </div>
+  <div class="wrap copyright">
+    <p>MIT License © 2026 lixscn · BASS audio engine © Un4seen Developments</p>
+  </div>
+</footer>
+</body>
+</html>

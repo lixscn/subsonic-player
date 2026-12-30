@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>更新公告与更新记录 — Subsonic Player</title>
+<meta name="description" content="Subsonic Player 客户端更新公告、每次发布的更新内容公示与历史更新记录。Android 1.3.1 已发布：大文件边下边播写盘、BASS Native 缓冲释放与蓝牙歌名修复。">
+<meta name="theme-color" content="#0e1116">
+<link rel="canonical" href="https://www.lixs.fun/releases.html">
+<link rel="alternate" hreflang="zh-CN" href="https://www.lixs.fun/releases.html">
+<link rel="alternate" hreflang="en" href="https://www.lixs.fun/en/releases.html">
+<link rel="alternate" hreflang="x-default" href="https://www.lixs.fun/releases.html">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+      <span>Subsonic Player</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="/#features">功能</a>
+      <a href="/#screenshots">截图</a>
+      <a href="/#download">下载</a>
+      <a href="/releases.html">更新公告</a>
+      <a href="/releases.html#history">更新记录</a>
+      <a href="/xingyu/">声屿平台</a>
+      <a href="/en/releases.html" hreflang="en" lang="en">EN</a>
+      <a class="ghost" href="https://github.com/lixscn/subsonic-player" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="release-page">
+  <div class="wrap">
+    <p class="eyebrow">Client Release Notes</p>
+    <h1>更新公告与更新记录</h1>
+    <p class="lead">这里是 <strong>Subsonic Player 客户端</strong>的更新公告、更新内容公示和历史版本记录。声屿音乐是独立的音乐库平台，平台介绍与部署说明请见 <a href="/xingyu/">声屿平台</a>。</p>
+    <nav class="release-toc" aria-label="页面目录">
+      <a href="#v1-3-1">最新：Android 1.3.1（2026-12-30）</a>
+      <a href="#v1-3-0">1.3.0（2026-12-25）</a>
+      <a href="#v1-2-1">1.2.1（2026-12-20）</a>
+      <a href="/#download">下载最新版</a>
+    </nav>
+
+    <article class="release-card" id="v1-3-1">
+      <div class="release-top">
+        <span class="release-pill">最新公告</span>
+        <span class="release-date">2026-12-30</span>
+        <div class="release-meta"><span>Android 1.3.1</span><span>versionCode 10301</span><span>原始音质不变</span></div>
+      </div>
+      <h2>Android 1.3.1：大文件边下边播写盘并释放 BASS Native 缓冲</h2>
+      <p>本次更新不改变音质设置、不自动转码。原始音质且超过 32 MiB 的文件改为边下边播并同步写入磁盘缓存，对 BASS 的预读做限速；落盘完成后切换到本地文件流并释放整首 URL 流缓冲，同时修复蓝牙接收端偶发不显示歌名的问题。</p>
+      <h3 class="release-subhead">更新内容公示</h3>
+      <ul class="release-notes">
+        <li><strong>边下边播 + 写盘：</strong>大文件通过本机回环代理边下边播，同时只向上游请求一次并写入播放缓存；BASS 预读限制为约 1.25 倍播放速率并保留约 6 秒初始余量，避免整首文件一次进入 Native 内存。</li>
+        <li><strong>落盘后无缝切换本地流：</strong>下载完成后切到本地文件播放并保持当前进度，释放 BASS URL 流的整首内存缓冲；磁盘缓存保留，重复播放零流量。</li>
+        <li><strong>暂停与资源采样：</strong>暂停 30 秒后自动释放解码器和流缓存；播放期间每分钟记录线程数、FD、RSS、Native 与 Java 内存，便于定位长时间播放的资源变化。</li>
+        <li><strong>蓝牙媒体元数据：</strong>补充 <code>MEDIA_ID</code>，在真正开始播放或恢复播放后重发标题、歌手和真实时长，修复部分蓝牙车机/音箱切歌偶发不显示歌名。</li>
+        <li><strong>同步项：</strong>曲目播放次数与最后播放时间字段解析、<code>scrobble</code> 上报客户端毫秒时间、外部 <code>server.json</code> 配置导入、播放缓存 45 天自动清理。</li>
+        <li><strong>传输与更新：</strong>保持原始音质；1.3.0 客户端可通过增量包更新，其他版本下载完整 APK。更新清单使用 RSA-3072 / SHA-256 签名校验。</li>
+      </ul>
+      <div class="release-foot">
+        <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.1.apk" download>下载 Android 1.3.1</a>
+        <a class="btn" href="/#updates">返回更新公告</a>
+      </div>
+      <p class="release-hash">APK：5,428,876 字节 · SHA-256 0384b1f661f736919a28b7d52fabec195ee44e6e063fc7bdf08ec4b940a70d11 · 1.3.0→1.3.1 差分 259,908 字节</p>
+    </article>
+
+    <h2 id="history" class="release-subhead">历史更新记录</h2>
+    <ul class="release-list">
+      <li class="release-item" id="v1-3-0">
+        <div class="ver">1.3.0<small>2026-12-25 · Android / Windows / HarmonyOS</small></div>
+        <div>
+          <h4>独立客户端更新与声屿可选接入</h4>
+          <ul>
+            <li>客户端更新与音乐服务分离：固定从 GitHub Releases 主源获取，失败回退官网镜像；清单采用 RSA-3072 / SHA-256 签名。</li>
+            <li>Android 支持块级增量更新，旧 APK 本机还原后校验新包哈希；Windows 支持覆盖增量包；HarmonyOS 区分为应用市场版与官网侧载版。</li>
+            <li>保留原有 Subsonic / Navidrome / Gonic / Jellyfin / Emby / Plex / AudioStation 接入；声屿作为可选接入，不替换客户端原有功能。</li>
+            <li>Windows 统一声屿配色；所有服务优先实时流式播放；Android / HarmonyOS 同步加入可选的声屿服务器类型。</li>
+          </ul>
+          <p><a href="https://github.com/lixscn/subsonic-player/releases/tag/client-v1.3.0" rel="noopener">GitHub Release client-v1.3.0</a></p>
+        </div>
+      </li>
+      <li class="release-item" id="v1-2-1">
+        <div class="ver">1.2.1<small>2026-12-20 · Windows</small></div>
+        <div>
+          <h4>桌面端连接稳定性</h4>
+          <p>只读请求响应中断时带退避重连重试，减少网络抖动导致的列表或歌单加载失败。</p>
+          <p><a href="https://github.com/lixscn/subsonic-player/releases/tag/v1.2.1" rel="noopener">GitHub Release v1.2.1</a></p>
+        </div>
+      </li>
+      <li class="release-item" id="v1-2-0">
+        <div class="ver">1.2.0<small>2026-12-20 · Windows</small></div>
+        <div>
+          <h4>桌面客户端更新链路</h4>
+          <p>自动更新流程与独立发布流水线修正，客户端内置更新包覆盖后重启的更新器。</p>
+          <p><a href="https://github.com/lixscn/subsonic-player/releases/tag/v1.2.0" rel="noopener">GitHub Release v1.2.0</a></p>
+        </div>
+      </li>
+      <li class="release-item" id="v1-1-0">
+        <div class="ver">1.1.0<small>2026-08-23 · 客户端</small></div>
+        <div>
+          <h4>多服务器类型与设置完善</h4>
+          <p>设置页新增服务类型选择（Subsonic / Navidrome / Jellyfin / Gonic / Emby / Plex / AudioStation）与持久化保存。</p>
+        </div>
+      </li>
+      <li class="release-item" id="v1-0-0">
+        <div class="ver">1.0.0<small>2026-08-17 · 客户端</small></div>
+        <div>
+          <h4>首个正式版本</h4>
+          <p>曲库浏览、智能推荐、收藏、播放队列与桌面托盘交互。</p>
+        </div>
+      </li>
+    </ul>
+    <p class="changelog-note">更早版本、源码包与离线安装包可在 <a href="https://github.com/lixscn/subsonic-player/releases" rel="noopener">GitHub Releases</a> 查看。客户端与声屿平台的更新记录各自独立维护；本页仅记录 Subsonic Player 客户端。</p>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div>
+      <strong>Subsonic Player</strong>
+      <p>面向 NAS 自托管音乐服务的播放器 · Windows / Android / HarmonyOS</p>
+    </div>
+    <div class="footer-links">
+      <a href="/releases.html">更新记录</a>
+      <a href="/xingyu/">声屿平台</a>
+      <a href="https://github.com/lixscn/subsonic-player/releases" rel="noopener">GitHub Releases</a>
+      <a href="/en/releases.html" hreflang="en" lang="en">English</a>
+      <a href="/">返回首页</a>
+    </div>
+  </div>
+  <div class="wrap copyright">
+    <p>MIT License © 2026 lixscn · 音频引擎 BASS 系列版权归 Un4seen Developments 所有</p>
+  </div>
+</footer>
+</body>
+</html>

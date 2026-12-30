@@ -47,7 +47,7 @@
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "音乐播放器",
   "operatingSystem": "Windows 10/11, Android 10+, HarmonyOS NEXT",
-  "softwareVersion": "1.2.1",
+  "softwareVersion": "1.3.1",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "inLanguage": "zh-CN",
@@ -128,8 +128,11 @@
     <nav class="site-nav" aria-label="主导航">
       <a href="#features">功能</a>
       <a href="#screenshots">截图</a>
+      <a href="#updates">更新公告</a>
+      <a href="/releases.html">更新记录</a>
       <a href="#download">下载</a>
       <a href="#servers">支持的服务器</a>
+      <a href="/xingyu/">声屿平台</a>
       <a href="#faq">常见问题</a>
       <a href="/en/" hreflang="en" lang="en">EN</a>
       <a class="ghost" href="https://github.com/lixscn/subsonic-player" rel="noopener">GitHub</a>
@@ -150,15 +153,15 @@
           享受 Roon 风格的浏览体验、10 段 EQ、卡拉OK 滚动歌词、Gapless 无缝播放，Android 端还能 <strong>DLNA 投送</strong>到音箱与电视。桌面版、Android 与原生 HarmonyOS NEXT 客户端，<strong>免费开源</strong>。
         </p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="/downloads/SubsonicPlayer-win-x64.zip" download>
+          <a class="btn btn-primary" href="/updates/xingyu-windows-1.3.0-full.zip" download>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3v-6zm0 13 7.5 1v-6.9H3v5.9zm9 1.2L21 21V12.6h-9v7.1zm0-15.4v7.2h9V3l-9 1.3z"/></svg>
             下载 Windows 版
           </a>
-          <a class="btn" href="/downloads/SubsonicPlayer-android-0.4.1.apk" download>
+          <a class="btn" href="/downloads/SubsonicPlayer-android-1.3.1.apk" download>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.6 9.5 19 7.1a.4.4 0 0 0-.7-.4l-1.4 2.5a8.6 8.6 0 0 0-7.8 0L7.7 6.7a.4.4 0 0 0-.7.4l1.4 2.4A8.2 8.2 0 0 0 4 16h16a8.2 8.2 0 0 0-4.4-6.5zM9 13.5a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8zm6 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z"/></svg>
             下载 Android 版
           </a>
-          <a class="btn" href="/downloads/SubsonicPlayer-harmony-1.0.0.zip" download>
+          <a class="btn" href="/downloads/XingyuMusic-harmony-1.3.0-website-sideload.hap" download>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 5a1 1 0 0 0-1 1v5.2l-1.6-1.6-1.4 1.4 3.3 3.3a1 1 0 0 0 1.4 0l3.3-3.3-1.4-1.4-1.6 1.6V8a1 1 0 0 0-1-1zM7 19h10v1H7v-1z"/></svg>
             下载 HarmonyOS 版
           </a>
@@ -175,6 +178,56 @@
         <img src="/assets/desktop.jpg" width="1600" height="900"
              alt="Subsonic Player Windows 桌面版界面：左侧导航（发现、正在播放、专辑、艺术家、歌曲、歌单、风格、收藏、历史、书签、搜索）与随机推荐列表" fetchpriority="high">
       </div>
+    </div>
+  </section>
+
+  <!-- 更新公告 / 更新内容 / 更新记录 -->
+  <section id="updates" class="section alt">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Release Announcement</p>
+        <h2>更新公告</h2>
+        <p class="section-sub">Subsonic Player Android 1.3.1 已发布。更新会通过 GitHub Releases 主源与官网镜像推送，已安装 1.3.0 的客户端可直接走块级差分更新。</p>
+      </div>
+      <div class="release-card">
+        <div class="release-top">
+          <span class="release-pill">最新版本</span>
+          <span class="release-date">2026-12-30</span>
+          <div class="release-meta"><span>Android 1.3.1</span><span>versionCode 10301</span></div>
+        </div>
+        <h3>Android 1.3.1：大文件边下边播并写盘，释放 BASS Native 缓冲</h3>
+        <p>本次更新不改变音质设置、不转码，重点解决原始音质大文件在后台播放时整首占用 Native 内存的问题，并修复蓝牙接收端偶发不显示歌名。</p>
+        <h4 class="release-subhead">更新内容公示</h4>
+        <ul class="release-notes">
+          <li><strong>大文件边下边播：</strong>原始音质且超过 32 MiB 的文件经本机回环代理边下边播，同时写入播放缓存；BASS 预读限制为约 1.25 倍播放速率并保留约 6 秒初始余量，不再让整首文件一次性进入 Native 内存。</li>
+          <li><strong>下载完成后切本地流：</strong>文件落盘完成后无缝切到本地文件播放，保持当前进度，并释放 BASS URL 流的整首内存缓冲；磁盘缓存保留，重复播放零流量。</li>
+          <li><strong>暂停与资源观测：</strong>暂停 30 秒后自动释放解码器/流缓存；播放期间每分钟记录线程数、FD、RSS、Native 与 Java 内存。</li>
+          <li><strong>蓝牙歌名修复：</strong>补充 <code>MEDIA_ID</code>，并在真正起播/恢复播放后重发完整标题、歌手与时长元数据，改善部分车机或蓝牙音箱偶发不显示歌名的问题。</li>
+          <li><strong>其他同步项：</strong>播放次数与最后播放时间字段解析、<code>scrobble</code> 上报客户端毫秒时间、外部 <code>server.json</code> 配置导入、播放缓存 45 天自动清理。</li>
+        </ul>
+        <div class="release-foot">
+          <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.1.apk" download>下载 Android 1.3.1</a>
+          <a class="btn" href="/releases.html">查看完整更新记录</a>
+        </div>
+        <p class="release-hash">APK SHA-256：0384b1f661f736919a28b7d52fabec195ee44e6e063fc7bdf08ec4b940a70d11 · 5,428,876 字节</p>
+      </div>
+
+      <h3 class="release-subhead">更新记录</h3>
+      <ul class="release-list">
+        <li class="release-item">
+          <div class="ver">1.3.1<small>2026-12-30 · Android</small></div>
+          <div><h4>边下边播写盘与 BASS Native 缓冲释放</h4><ul><li>32 MiB 以上原始音质文件走代理边下边播 + 磁盘落盘，完成后切本地文件流。</li><li>暂停 30 秒释放解码缓存；新增资源采样；修复蓝牙歌名偶发缺失。</li></ul><a href="/releases.html#v1-3-1">查看详情 →</a></div>
+        </li>
+        <li class="release-item">
+          <div class="ver">1.3.0<small>2026-12-25 · 多端</small></div>
+          <div><h4>独立客户端更新与声屿可选接入</h4><ul><li>Android / Windows / HarmonyOS 客户端接入 GitHub Releases 主源与官网镜像回退。</li><li>RSA-3072 签名清单、Android 块级差分；Windows 统一配色；保留原有服务与界面。</li></ul><a href="/releases.html#v1-3-0">查看详情 →</a></div>
+        </li>
+        <li class="release-item">
+          <div class="ver">1.2.1<small>2026-12-20 · Windows</small></div>
+          <div><h4>桌面端连接稳定性</h4><p>只读请求响应中断时带退避重连重试。</p><a href="/releases.html">查看完整记录 →</a></div>
+        </li>
+      </ul>
+      <p class="changelog-note">更早的客户端版本与下载文件可在 <a href="/releases.html">更新记录</a> 与 <a href="https://github.com/lixscn/subsonic-player/releases" rel="noopener">GitHub Releases</a> 查看。</p>
     </div>
   </section>
 
@@ -293,18 +346,18 @@
       <div class="dl-grid">
         <article class="dl-card">
           <h3>Windows 桌面版</h3>
-          <p class="dl-ver">v1.2.1 · x64 · 自包含</p>
+          <p class="dl-ver">v1.3.0 · x64 · 自包含</p>
           <ul>
             <li>支持 Windows 10 / 11（64 位）</li>
             <li>内置 Chromium 界面与 .NET 运行时，<strong>无需另外安装环境</strong></li>
             <li>系统托盘、迷你播放器浮窗、任务栏媒体控制、全局快捷键</li>
           </ul>
-          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-win-x64.zip" download>下载 Windows 版（约 275 MB）</a>
+          <a class="btn btn-primary block" href="/updates/xingyu-windows-1.3.0-full.zip" download>下载 Windows 版（约 245 MB）</a>
           <p class="hint">解压后运行 <code>SubsonicPlayer.exe</code>。首次使用在「设置 → 音乐服务器」填写地址与账号。</p>
         </article>
         <article class="dl-card">
           <h3>Android 客户端</h3>
-          <p class="dl-ver">v0.4.1 · minSdk 29（Android 10+）</p>
+          <p class="dl-ver">v1.3.1 · minSdk 29（Android 10+）</p>
           <ul>
             <li>后台播放 + 通知栏 / 锁屏控制，耳机按键与音频焦点完整支持</li>
             <li>DLNA / UPnP 投送：局域网音箱、电视、功放直接播放，手机当遥控器</li>
@@ -312,19 +365,19 @@
             <li>原生界面：底部导航、迷你播放条、全屏播放页（歌词 / 队列）</li>
             <li>支持内外网双地址，出门自动走域名（HTTPS）</li>
           </ul>
-          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-0.4.1.apk" download>下载 Android 版（约 5.1 MB）</a>
+          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-1.3.1.apk" download>下载 Android 版（约 5.4 MB）</a>
           <p class="hint">APK 为自签名，安装时若提示「未知来源」请选择允许。内置解码：mp3 / m4a(AAC) / FLAC / WAV / OGG / DSD(.dsf) / APE / WavPack / Opus，服务端不转码也能播。</p>
         </article>
         <article class="dl-card">
           <h3>HarmonyOS NEXT 原生版</h3>
-          <p class="dl-ver">v1.0.0 · ArkTS / ArkUI · 手机与平板</p>
+          <p class="dl-ver">v1.3.0 · ArkTS / ArkUI · 手机与平板</p>
           <ul>
             <li>纯原生 ArkTS / ArkUI，AVPlayer 网络流播放，AVSession 系统播控与后台音频长时任务</li>
             <li>发现、曲库搜索、互联网电台、队列、整张专辑点播与同步歌词高亮</li>
             <li>内网优先、外网回退；配置仅存本机；手机与平板横竖屏自适应</li>
             <li>官网与 GitHub Releases 直发，签名 HAP 与源码同步公开，不上传凭据</li>
           </ul>
-          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-harmony-1.0.0.zip" download>下载 HarmonyOS 版（约 0.16 MB）</a>
+          <a class="btn btn-primary block" href="/downloads/XingyuMusic-harmony-1.3.0-website-sideload.hap" download>下载 HarmonyOS 官网侧载版（约 0.26 MB）</a>
           <p class="hint">解压后得到华为发布证书签名的 <code>.hap</code> 与 <code>.app</code>。面向已开启开发者模式的兼容 HarmonyOS NEXT 设备，使用 <code>hdc install -r 文件名.hap</code> 安装；未上架 AppGallery，零售系统可能限制侧载。</p>
         </article>
       </div>
@@ -389,6 +442,7 @@
       <p>面向 NAS 自托管音乐服务的播放器 · Windows / Android / HarmonyOS</p>
     </div>
     <div class="footer-links">
+      <a href="/releases.html">更新记录</a>
       <a href="https://github.com/lixscn/subsonic-player" rel="noopener">GitHub 仓库</a>
       <a href="https://github.com/lixscn/subsonic-player/releases" rel="noopener">发布版本</a>
       <a href="/sitemap.xml">站点地图</a>

@@ -70,4 +70,26 @@
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
+
+  <url>
+    <loc>https://www.lixs.fun/releases.html</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.lixs.fun/releases.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.lixs.fun/en/releases.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.lixs.fun/releases.html"/>
+  </url>
+  <url>
+    <loc>https://www.lixs.fun/en/releases.html</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.lixs.fun/releases.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.lixs.fun/en/releases.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.lixs.fun/releases.html"/>
+  </url>
+  <url>
+    <loc>https://www.lixs.fun/xingyu/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
 </urlset>

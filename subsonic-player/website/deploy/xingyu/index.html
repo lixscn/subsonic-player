@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>声屿音乐 — 自托管私人音乐库平台</title>
+<meta name="description" content="声屿音乐是部署在 NAS 或服务器上的自托管私人音乐库平台：曲库索引、浏览器播放、Subsonic / OpenSubsonic 兼容接口、原始音频与按需转码、DLNA 投送、music-dl 接入和后台管理工具。">
+<meta name="theme-color" content="#08110f">
+<link rel="canonical" href="https://www.lixs.fun/xingyu/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="声屿音乐">
+<meta property="og:title" content="声屿音乐 — 自托管私人音乐库平台">
+<meta property="og:description" content="把音乐库放回自己的地方：一个可部署在 NAS 上的私人音乐平台，提供 Web 曲库、标准 Subsonic 接口、DLNA 投送与按需转码。">
+<meta property="og:url" content="https://www.lixs.fun/xingyu/">
+<link rel="stylesheet" href="/xingyu/styles.css">
+<script type="application/ld+json">
+{
+  "@context":"https://schema.org",
+  "@type":"SoftwareApplication",
+  "name":"声屿音乐",
+  "alternateName":"Xingyu Music",
+  "description":"自托管私人音乐库平台，提供曲库索引、Web 播放、Subsonic / OpenSubsonic 兼容接口、按需转码、DLNA 与后台管理。",
+  "applicationCategory":"MultimediaApplication",
+  "applicationSubCategory":"音乐库平台",
+  "operatingSystem":"Docker / Linux",
+  "isAccessibleForFree":true,
+  "inLanguage":"zh-CN",
+  "url":"https://www.lixs.fun/xingyu/"
+}
+</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/xingyu/" aria-label="声屿音乐首页">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 19.5c2.2-5 4.1-7.2 5.7-6.6 1.6.5 1.4 3.6 3 4.3 1.4.6 2.8-1 4.8-4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="19.5" r="1.4" fill="currentColor"/></svg>
+      <span>声屿音乐</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="#features">平台能力</a>
+      <a href="#flow">工作方式</a>
+      <a href="#access">接入方式</a>
+      <a href="#admin">管理工具</a>
+      <a href="#deploy">部署</a>
+      <a class="nav-cta" href="/docs/DEPLOY.md">接入文档</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="pill"><i></i>自托管私人音乐库 · Docker 单容器</p>
+        <h1>声屿音乐<span>把你的音乐库，变成自己的音乐平台。</span></h1>
+        <p class="lead">声屿是一套运行在 <strong>NAS 或服务器</strong>上的音乐库平台：它负责索引你的音乐、生成封面与歌词、提供浏览器播放，并向标准 Subsonic / OpenSubsonic 客户端、DLNA 音箱和电视开放统一接口。音乐文件留在自己的磁盘里，数据与服务都由自己掌控。</p>
+        <div class="actions">
+          <a class="btn primary" href="/docs/DEPLOY.md">部署与接入说明</a>
+          <a class="btn" href="#features">查看平台能力</a>
+        </div>
+        <div class="hero-meta">
+          <span class="chip">Web 曲库</span>
+          <span class="chip">Subsonic / OpenSubsonic</span>
+          <span class="chip">DLNA / UPnP</span>
+          <span class="chip">原始音频 · 按需转码</span>
+          <span class="chip">music-dl 接入</span>
+        </div>
+      </div>
+      <aside class="platform-card" aria-label="平台统一入口示意">
+        <div class="card-top">
+          <span>一个平台，多种入口</span>
+          <span class="status"><i></i>服务在线</span>
+        </div>
+        <div class="entry-list">
+          <div class="entry">
+            <span class="entry-index">01</span>
+            <div><strong>浏览器曲库</strong><small>搜索、专辑、艺人、收藏、歌单、播放队列与同步歌词，打开浏览器即可使用。</small></div>
+          </div>
+          <div class="entry">
+            <span class="entry-index">02</span>
+            <div><strong>标准协议接口</strong><small>Subsonic / OpenSubsonic REST 1.16.1，JSON 与 XML、token / 密码认证、Range 音频流。</small></div>
+          </div>
+          <div class="entry">
+            <span class="entry-index">03</span>
+            <div><strong>DLNA 投送</strong><small>同一局域网内的音箱、电视与功放可直接发现并播放平台里的音乐。</small></div>
+          </div>
+        </div>
+        <div class="card-foot"><code>Web</code><code>Subsonic API</code><code>DLNA</code><span>·</span><span>统一曲库与播放统计</span></div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="wrap" aria-label="平台特性概览">
+    <div class="facts">
+      <div class="fact"><b>统一曲库</b><span>索引、元数据、收藏与播放历史</span></div>
+      <div class="fact"><b>REST 1.16.1</b><span>Subsonic / OpenSubsonic 兼容</span></div>
+      <div class="fact"><b>Range / 206</b><span>原始音频直出与断点传输</span></div>
+      <div class="fact"><b>按需转码</b><span>不兼容格式按需转 FLAC 并缓存</span></div>
+      <div class="fact"><b>单容器部署</b><span>Docker Compose，数据落在 runtime</span></div>
+    </div>
+  </section>
+
+  <section id="features" class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Platform Capabilities</p>
+        <h2>从曲库到播放，平台负责中间这一层</h2>
+        <p class="section-sub">声屿不绑定某个播放器：它把文件索引、封面歌词、转码缓存、协议接口和投送能力集中到一个自托管服务里，任何兼容客户端都可以接入。</p>
+      </div>
+      <div class="cards">
+        <article class="feature">
+          <span class="num">01</span>
+          <h3>曲库索引与元数据</h3>
+          <p>扫描只读音乐目录，维护艺人、专辑、歌曲、封面、年份、风格、歌词与时长；支持增量扫描、重复检测与曲库清理。</p>
+        </article>
+        <article class="feature">
+          <span class="num">02</span>
+          <h3>Web 曲库</h3>
+          <p>深色封面驱动界面：按专辑、艺人、歌曲浏览，支持搜索、收藏、歌单、播放队列、同步歌词与后台播放。</p>
+        </article>
+        <article class="feature">
+          <span class="num">03</span>
+          <h3>标准 Subsonic 接口</h3>
+          <p>兼容 REST 1.16.1，支持 JSON / XML、token+salt 与密码认证、搜索、专辑、歌词、封面、电台、书签、<em>scrobble</em> 与播放队列。</p>
+        </article>
+        <article class="feature">
+          <span class="num">04</span>
+          <h3>原始音质与按需转码</h3>
+          <p>常见格式直接返回原始文件并支持 HEAD / Range 206；DSF、APE 等浏览器或客户端不便解码的格式按需转 FLAC，结果缓存复用。</p>
+        </article>
+        <article class="feature">
+          <span class="num">05</span>
+          <h3>DLNA / UPnP 投送</h3>
+          <p>内置 SSDP 发现与媒体服务，同一局域网里的音箱、电视和功放可以直接读取声屿的媒体库，不需要额外桥接。</p>
+        </article>
+        <article class="feature">
+          <span class="num">06</span>
+          <h3>music-dl 接入</h3>
+          <p>连接 go-music-dl 统一搜索歌曲，支持受控暂存下载：先写入运行时隔离目录，完成音频校验后等待管理员审核，不直接改动曲库。</p>
+        </article>
+        <article class="feature">
+          <span class="num">07</span>
+          <h3>歌曲换源重下</h3>
+          <p>管理员可按歌手、歌名、时长匹配并选择其他音源重下原始文件；原件先备份，错配拦截，成功后才原子替换，保留收藏与播放历史。</p>
+        </article>
+        <article class="feature">
+          <span class="num">08</span>
+          <h3>播放统计与续播</h3>
+          <p>为兼容客户端返回真实的 <em>playCount</em> 与最后播放时间 <em>played</em>，按客户端时间戳记录历史，云端队列可恢复当前曲目与进度。</p>
+        </article>
+        <article class="feature">
+          <span class="num">09</span>
+          <h3>播放缓存与媒体处理</h3>
+          <p>封面自动缩放并缓存缩略图，歌词与艺人头像按需补全；播放缓存按容量与时间自动淘汰，避免磁盘无限增长。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="flow" class="section alt">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">How It Works</p>
+        <h2>文件不动，能力向外生长</h2>
+        <p class="section-sub">声屿把媒体目录当作只读输入，把索引、缓存、转码与运行数据放到独立的 runtime 目录。</p>
+      </div>
+      <div class="flow">
+        <div class="flow-step"><span>01</span><b>只读挂载</b><small>音乐目录只读挂载，平台不会改写你的原始文件。</small></div>
+        <div class="flow-step"><span>02</span><b>扫描与索引</b><small>读取标签、时长、音频流信息，写入曲库数据库并生成稳定匹配键。</small></div>
+        <div class="flow-step"><span>03</span><b>统一入口</b><small>Web 页面、Subsonic 接口与 DLNA 共用同一份曲库和收藏数据。</small></div>
+        <div class="flow-step"><span>04</span><b>按需处理</b><small>封面缩略图、同步歌词、缺失格式转码与缓存都在运行时按需生成。</small></div>
+        <div class="flow-step"><span>05</span><b>多端播放</b><small>浏览器在线播放，标准客户端接入，音箱与电视通过 DLNA 拉流。</small></div>
+      </div>
+      <p class="flow-note">运行数据、数据库、缓存与转码结果位于 <code>runtime/</code>；备份它即可带走平台状态，不会动到媒体文件。</p>
+    </div>
+  </section>
+
+  <section id="access" class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Interfaces</p>
+        <h2>不限定客户端，接入方式保持开放</h2>
+        <p class="section-sub">播放器只是平台的访问端。任何支持标准协议的程序都可以连接声屿，不需要替换或修改现有客户端。</p>
+      </div>
+      <div class="interface-grid">
+        <article class="interface-card">
+          <span class="kicker">WEB</span>
+          <h3>浏览器即开即用</h3>
+          <p>直接访问平台地址即可进入曲库，不需要安装额外程序；适合在电脑、平板或手机浏览器里管理和收听。</p>
+          <ul>
+            <li>专辑 / 艺人 / 歌曲 / 收藏 / 歌单</li>
+            <li>封面墙、搜索、同步歌词</li>
+            <li>桌面与移动端自适应</li>
+          </ul>
+        </article>
+        <article class="interface-card">
+          <span class="kicker">API</span>
+          <h3>Subsonic / OpenSubsonic</h3>
+          <p>使用标准 REST 接口，兼容现有 Subsonic 生态的客户端。支持浏览、搜索、流媒体播放、下载与播放历史上报。</p>
+          <ul>
+            <li>JSON / XML 输出，兼容 <code>token+salt</code> 与 <code>p=enc:</code></li>
+            <li>原始音频 Range 请求与按需转码</li>
+            <li>封面、歌词、电台、书签与队列</li>
+          </ul>
+        </article>
+        <article class="interface-card">
+          <span class="kicker">DLNA</span>
+          <h3>音箱、电视、功放</h3>
+          <p>通过局域网 SSDP 发现设备，将声屿作为媒体服务器推送给支持 DLNA / UPnP 的播放端。</p>
+          <ul>
+            <li>标准 ContentDirectory 浏览</li>
+            <li>直接读取平台曲库和封面</li>
+            <li>与 Web / 协议接口共享同一曲库</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="admin" class="section alt">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Library Operations</p>
+        <h2>曲库维护不是一次性工作，平台提供管理工具</h2>
+        <p class="section-sub">面向管理员的后台能力覆盖整理、补全、下载审核与批量任务，高风险写操作带有前置校验与结果记录。</p>
+      </div>
+      <div class="admin-grid">
+        <article class="admin-card">
+          <h3>整理与补全</h3>
+          <p>围绕曲库元数据做批量维护，减少手工改库。</p>
+          <ul>
+            <li>艺人名称规范化、重复专辑合并与重复曲目隐藏</li>
+            <li>封面、艺人头像与同步歌词按需补全</li>
+            <li>歌曲播放状态、收藏与歌单在整理后保持关联</li>
+          </ul>
+        </article>
+        <article class="admin-card">
+          <h3>暂存下载与审核</h3>
+          <p>通过 music-dl 搜索下载时先进入隔离区，不直接写入音乐目录。</p>
+          <ul>
+            <li>受控大小与时长限制、音频格式校验</li>
+            <li>下载结果等待管理员审核后再入库</li>
+            <li>备份与恢复点保留在运行时目录</li>
+          </ul>
+        </article>
+        <article class="admin-card">
+          <h3>换源与替换</h3>
+          <p>音质或文件有疑问时，管理员可按精确匹配选择别的音源重新下载。</p>
+          <ul>
+            <li>歌手、歌名与时长联合校验，错配直接拒绝</li>
+            <li>原文件写入运行时备份后再原子替换</li>
+            <li>保留曲目 ID、歌单、收藏与播放历史</li>
+          </ul>
+        </article>
+        <article class="admin-card">
+          <h3>后台任务与设置</h3>
+          <p>扫描、补全、下载、整理等长任务在后台执行并持续报告进度。</p>
+          <ul>
+            <li>曲库扫描、封面缩略图与转码缓存管理</li>
+            <li>账户权限、会话与插件设置</li>
+            <li>任务状态与结果在管理界面可查</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="deploy" class="section">
+    <div class="wrap quickstart">
+      <div>
+        <p class="eyebrow">Self-hosted</p>
+        <h2>在你自己的机器上运行声屿</h2>
+        <p>只需要 Docker 与一个音乐目录。平台默认监听 <code>18081</code>，使用 <code>network_mode: host</code> 以支持 DLNA 的 SSDP 局域网发现。</p>
+        <ul class="steps">
+          <li>准备 <code>runtime/</code> 与只读音乐目录的挂载路径</li>
+          <li>写入管理员口令散列、会话密钥与兼容口令配置</li>
+          <li><code>docker compose up -d --build</code></li>
+          <li>打开 Web 管理并配置你的标准客户端或 DLNA 设备</li>
+        </ul>
+        <p class="note">完整配置、反向代理与发布说明见 <a href="/docs/DEPLOY.md">部署与接入文档</a>。</p>
+      </div>
+      <div class="terminal" aria-label="部署命令示例">
+        <div class="terminal-head"><i></i><i></i><i></i><span>deploy / docker compose</span></div>
+        <pre><span class="c"># 启动平台与曲库索引</span>
+<span class="g">docker</span> compose up -d --build
+
+<span class="c"># 健康检查</span>
+curl http://127.0.0.1:18081/healthz
+
+<span class="c"># 媒体目录只读；运行数据在 runtime/</span>
+<span class="c"># Web / API / DLNA · 端口 18081</span></pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div>
+      <div class="footer-brand">声屿音乐</div>
+      <p class="footer-note">自托管私人音乐库平台 · Web · Subsonic / OpenSubsonic · DLNA</p>
+    </div>
+    <div class="footer-links">
+      <a href="#features">平台能力</a>
+      <a href="#flow">工作方式</a>
+      <a href="#access">接入方式</a>
+      <a href="/docs/DEPLOY.md">部署与接入文档</a>
+    </div>
+  </div>
+  <div class="wrap copy">声屿音乐 · 音乐文件与播放数据由部署者自行保管。第三方格式与协议实现遵循各自项目条款。</div>
+</footer>
+</body>
+</html>
