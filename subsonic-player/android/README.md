@@ -239,12 +239,12 @@ powershell -File tools\dev-push-config.ps1
    已做的加固：脚本加 `-llog` + `-Wl,--no-undefined`（宁可编译失败，也不产出坏库）；
    `BassNative.available()` 失败时打异常堆栈（以前是静默 `catch`）；
    **装机判据固定为 logcat 里出现 `BASS 原生库可用=true`**（tag `SubsonicPlayer`）。
-18. **当前仓库里的 `jniLibs/**/libspbass.so` 是手工补过 `DT_NEEDED` 的产物**（2026-10-16）：
-   开发机**没有 NDK**（`<SDK>\ndk` 不存在，`ANDROID_NDK_HOME` 也没设），没法按上面的正法重编，
-   于是把 `.dynstr` 里那条**该库根本没用到**的 `libdl.so`（`readelf --dyn-syms` 确认无任何 dl* 导入）
-   原位改名为 `liblog.so`（等长槽位 + 后续零填充，文件大小不变）；真机验证 `BASS 原生库可用=true`，
-   播放恢复 BASS。**拿到 NDK 后请用 `tools\build-native.ps1 -Abis arm64-v8a,x86_64` 重编正式产物覆盖它**，
-   别让这个补丁长期留在仓库里。
+18. **`jniLibs/**/libspbass.so` 已用 NDK r27c 从 `app/jni/sp_bass.c` 重编**（2027-01-01，1.3.2 加入
+   BLOCK 代理流 JNI；arm64-v8a 15152B、x86_64 14472B）。NDK 位于 `D:\tools\Android\Sdk\ndk\android-ndk-r27c`，
+   重编命令（`-File` 传 `-Abis` 会被当作单个字符串，必须用 `-Command` 传数组）：
+   `powershell -NoProfile -ExecutionPolicy Bypass -Command "& 'tools\build-native.ps1' -Abis 'arm64-v8a','x86_64'"`
+   。历史（2026-10-16）：无 NDK 时曾把 `.dynstr` 里未使用的 `libdl.so` 原位改名为 `liblog.so` 临时修复
+   `__android_log_print` 缺链问题；已由 NDK 正式重编产物取代，不再需要这个补丁。
 
 
 ## 八、耗电模型与「不要做」清单（2026-09-20，三路专家 + 真机 batterystats）

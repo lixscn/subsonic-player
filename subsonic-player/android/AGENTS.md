@@ -49,7 +49,9 @@ powershell -File tools\gen-icons.ps1
 11. **动了 `app/jni/sp_bass.c` 就必须 `tools\build-native.ps1` 重编，并在真机确认 logcat 有 `BASS 原生库可用=true`**（tag `SubsonicPlayer`）。
     `.so` 里只要有一个解析不到的符号（典型：调了 `__android_log_print` 却漏 `-llog`），`dlopen` 就**整库失败**，
     App 会**静默**退回系统 MediaPlayer —— 不崩、不报错，只是 m4a 放不了、没有断流重连、耗电翻倍，极难查（2026-09-20 踩过，藏了一个月）。
-    链接期用 `-Wl,--no-undefined` 兜住；本机**没有 NDK** 时无法重编，只能临时改 `.dynstr`（见 `README.md` 踩坑 18）。
+    链接期用 `-Wl,--no-undefined` 兜住；本机 NDK r27c 已装于 `D:\tools\Android\Sdk\ndk\android-ndk-r27c`（2027-01-01），
+    用 `powershell -NoProfile -ExecutionPolicy Bypass -Command "& 'tools\build-native.ps1' -Abis 'arm64-v8a','x86_64'"` 重编
+    （`-File` 传 `-Abis` 会被当作单个字符串）。没有 NDK 时才需临时改 `.dynstr`（见 `README.md` 踩坑 18）。
 
 ## 关键目录
 
