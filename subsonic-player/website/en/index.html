@@ -44,7 +44,7 @@
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "Music Player",
   "operatingSystem": "Windows 10/11, Android 10+, HarmonyOS NEXT",
-  "softwareVersion": "1.3.2",
+  "softwareVersion": "1.3.3",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "inLanguage": "en",
@@ -151,7 +151,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3v-6zm0 13 7.5 1v-6.9H3v5.9zm9 1.2L21 21V12.6h-9v7.1zm0-15.4v7.2h9V3l-9 1.3z"/></svg>
             Download for Windows
           </a>
-          <a class="btn" href="/downloads/SubsonicPlayer-android-1.3.2.apk" download>
+          <a class="btn" href="/downloads/SubsonicPlayer-android-1.3.3.apk" download>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.6 9.5 19 7.1a.4.4 0 0 0-.7-.4l-1.4 2.5a8.6 8.6 0 0 0-7.8 0L7.7 6.7a.4.4 0 0 0-.7.4l1.4 2.4A8.2 8.2 0 0 0 4 16h16a8.2 8.2 0 0 0-4.4-6.5zM9 13.5a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8zm6 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z"/></svg>
             Download for Android
           </a>
@@ -181,36 +181,39 @@
       <div class="section-head">
         <p class="eyebrow">Release Announcement</p>
         <h2>Update announcement</h2>
-        <p class="section-sub">Subsonic Player for Android 1.3.2 is now available. This release focuses on long background playback stability and automatic resume after the system reclaims the app; original audio quality is preserved with no transcoding.</p>
+        <p class="section-sub">Subsonic Player for Android 1.3.3 is now available. This release fixes network-switch stalls where an in-flight stream blocked the new address for up to ~41 seconds, and replaces the 409KB full-queue write every 15 seconds with a lightweight progress file.</p>
       </div>
       <div class="release-card">
         <div class="release-top">
           <span class="release-pill">Latest release</span>
           <span class="release-date">2027-01-01</span>
-          <div class="release-meta"><span>Android 1.3.2</span><span>versionCode 10302</span></div>
+          <div class="release-meta"><span>Android 1.3.3</span><span>versionCode 10303</span></div>
         </div>
-        <h3>Android 1.3.2: long-play stability and automatic resume</h3>
-        <p>1.3.1 device logs show that long playback was still terminated by MIUI PowerKeeper (AutoPowerKill), while the regular BASS URL stream still retained the whole track in Native memory during play-while-downloading. This release bounds the Native buffer for proxy streams, saves playback state continuously, and adds automatic resume after system reclaim or network recovery.</p>
+        <h3>Android 1.3.3: instant resume on network switch and lightweight progress saving</h3>
+        <p>1.3.2 device testing found that when a Wi-Fi ↔ cellular switch happened while the play-while-downloading stream was still being created, the old in-flight proxy stream blocked the new address from starting, leaving up to ~41 seconds of silence until the download fallback recovered. Also, after adding all songs to the queue (518 tracks), playback state was ~409KB and rewritten every 15 seconds. 1.3.3 fixes both while keeping all 1.3.2 long-play fixes.</p>
         <h4 class="release-subhead">What changed</h4>
         <ul class="release-notes">
-          <li><strong>Bounded Native buffering:</strong> local loopback proxy streams now use <code>BASS_STREAM_BLOCK</code> (proxy streams only; direct URL streams are unchanged) so BASS no longer retains the whole file in Native memory; after download completes playback still switches seamlessly to a complete local file stream with seeking.</li>
-          <li><strong>Size estimation and threshold:</strong> bps returned by Xingyu and kbps returned by standard Subsonic are distinguished, fixing an estimation that treated a 44MB FLAC as 45GB. The disk-backed proxy threshold drops from 32 MiB to 8 MiB, covering the 20–30MB FLACs that previously connected directly over URL streams.</li>
-          <li><strong>Resume after process kill:</strong> state is saved immediately when playback starts and every 15 seconds while playing; after the system reclaims the process, a cold start resumes the last track at the saved position (user pause/stop does not trigger auto-resume).</li>
-          <li><strong>Network interruption recovery:</strong> if the network drops or switches mid-playback, the breakpoint and playback intent are kept and playback resumes automatically when connectivity returns; BASS network retries now back off at 2.5s / 6s / 12s.</li>
-          <li><strong>Foreground service hardening:</strong> the media notification stays ongoing with immediate foreground-service behavior. MIUI / HyperOS power policies may still terminate background processes; enable Autostart, set the battery saver policy to No restrictions, and turn on “Continue playing after task is swiped away” and notifications.</li>
+          <li><strong>Instant resume on network switch:</strong> restarting playback after a track/network switch immediately invalidates the in-flight stream and cancels the old-address foreground download (the <code>.part</code> file is kept for the new address to resume). Download fallback now uses the currently available address. On-device test: opening Wi-Fi while playing on cellular rebuilt the proxy stream at the new address 0.1s after “address switched → resume from breakpoint”; 0.56s to create the stream, 339ms to finish and switch to the local file at the same position (pos=7947), Native=44MB.</li>
+          <li><strong>Lightweight progress saving:</strong> every 15 seconds only a tiny standalone file is written (tens of bytes: track, index, position, time, playing state); the full queue JSON is saved synchronously only on playback start / pause / resume / track change, instead of rewriting 409KB periodically.</li>
+          <li><strong>All 1.3.2 fixes remain:</strong> local proxy streams use <code>BASS_STREAM_BLOCK</code> to bound Native buffering (direct URL streams are unchanged); the disk-backed threshold drops from 32 MiB to 8 MiB covering 20–30MB FLACs; bps/kbps estimation is fixed; playback auto-resumes at the saved track/position after system reclaim; network interruption/recovery resumes automatically; the foreground media notification stays ongoing.</li>
+          <li><strong>System power note:</strong> MIUI / HyperOS power policies may still terminate background processes. Enable Autostart, set the battery saver policy to No restrictions, and turn on “Continue playing after task is swiped away” and notifications.</li>
         </ul>
         <div class="release-foot">
-          <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.2.apk" download>Download Android 1.3.2</a>
+          <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.3.apk" download>Download Android 1.3.3</a>
           <a class="btn" href="/en/releases.html">Full release history</a>
         </div>
-        <p class="release-hash">APK SHA-256: 4e94a818224952de55507e658f5e20883b5185f15d6ef313528f5d75e70ece4d · 5,428,876 bytes · 1.3.1→1.3.2 delta: 273,223 bytes</p>
+        <p class="release-hash">APK SHA-256: 1df1aa4bfdb74727735e6384e348911431243a1bffe690f0ddb5c650859c2f6f · 5,428,876 bytes · 1.3.2→1.3.3 delta: 267,982 bytes</p>
       </div>
 
       <h3 class="release-subhead">Release history</h3>
       <ul class="release-list">
         <li class="release-item">
+          <div class="ver">1.3.3<small>2027-01-01 · Android</small></div>
+          <div><h4>Instant resume on network switch and lightweight progress saving</h4><ul><li>Restarting after a network switch invalidates the old in-flight stream and cancels the old download; on-device test rebuilt the proxy stream 0.1s after the switch.</li><li>Every 15 seconds only a tiny progress file is written; the full queue is saved only on start/pause and similar low-frequency events.</li></ul><a href="/en/releases.html#v1-3-3">Details →</a></div>
+        </li>
+        <li class="release-item">
           <div class="ver">1.3.2<small>2027-01-01 · Android</small></div>
-          <div><h4>Long-play stability, block-mode proxy streams and automatic resume</h4><ul><li>Proxy streams now use BASS_STREAM_BLOCK to bound Native memory; the disk-backed threshold drops to 8 MiB, covering 20–30MB FLACs.</li><li>State is saved every 15 seconds so system reclaim resumes automatically; network recovery resumes playback.</li></ul><a href="/en/releases.html#v1-3-2">Details →</a></div>
+          <div><h4>Long-play stability, block-mode proxy streams and automatic resume</h4><ul><li>Proxy streams now use BASS_STREAM_BLOCK to bound Native memory; the disk-backed threshold drops to 8 MiB, covering 20–30MB FLACs.</li><li>Playback state is saved continuously so system reclaim resumes automatically; network recovery resumes playback.</li></ul><a href="/en/releases.html#v1-3-2">Details →</a></div>
         </li>
         <li class="release-item">
           <div class="ver">1.3.1<small>2026-12-30 · Android</small></div>
@@ -348,7 +351,7 @@
         </article>
         <article class="dl-card">
           <h3>Android app</h3>
-          <p class="dl-ver">v1.3.2 · minSdk 29 (Android 10+)</p>
+          <p class="dl-ver">v1.3.3 · minSdk 29 (Android 10+)</p>
           <ul>
             <li>Background playback, notification and lock-screen controls, headset buttons and audio focus</li>
             <li>DLNA / UPnP casting: play on LAN speakers, TVs and AV receivers with your phone as the remote</li>
@@ -356,7 +359,7 @@
             <li>Native UI: bottom navigation, mini player, full-screen player with lyrics and queue</li>
             <li>Separate LAN and WAN addresses — switch to your HTTPS domain automatically when away</li>
           </ul>
-          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-1.3.2.apk" download>Download for Android (~5.4 MB)</a>
+          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-1.3.3.apk" download>Download for Android (~5.4 MB)</a>
           <p class="hint">The APK is self-signed; allow installation from unknown sources when prompted. Built-in decoders: mp3 / m4a (AAC) / FLAC / WAV / OGG / DSD (.dsf) / APE / WavPack / Opus — no server-side transcoding required.</p>
         </article>
         <article class="dl-card">

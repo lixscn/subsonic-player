@@ -29,6 +29,7 @@ public final class LocalCacheProxy {
         private volatile long total = -1;
         private volatile boolean done;
         private volatile boolean failed;
+        private volatile boolean cancelled;
 
         public void setTotal(long bytes) {
             if (bytes > 0) total = bytes;
@@ -37,6 +38,11 @@ public final class LocalCacheProxy {
         public void finish(boolean ok) {
             done = true;
             failed = !ok;
+        }
+
+        /** 切歌 / 切网重新起播：让旧下载线程尽快退出（保留 .part，新任务可断点续传）。 */
+        public void cancel() {
+            cancelled = true;
         }
 
         long total() {
@@ -49,6 +55,10 @@ public final class LocalCacheProxy {
 
         boolean isFailed() {
             return failed;
+        }
+
+        public boolean isCancelled() {
+            return cancelled;
         }
     }
 

@@ -194,7 +194,22 @@ public class Player {
         long now = android.os.SystemClock.elapsedRealtime();
         if (now - lastStateSaveAt < 15000L) return;
         lastStateSaveAt = now;
-        saveState();
+        saveProgressOnly();
+    }
+
+    /**
+     * 轻量播放进度存档（独立 SP 文件，几十字节）：每 15 秒同步写一次。
+     * 不在这里重写队列 JSON —— 全部歌曲队列可达 400KB，15 秒写一次会持续占用主线程与闪存。
+     */
+    private void saveProgressOnly() {
+        try {
+            Item cur = current();
+            String id = cur == null || cur.id == null ? "" : cur.id;
+            String v = id + "\t" + index + "\t" + positionMs + "\t"
+                    + System.currentTimeMillis() + "\t" + (playing ? "1" : "0");
+            progressSp.edit().putString("progress", v).commit();
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 网络中断/兜底下载也失败：保留断点与播放意图，等系统 onAvailable 回调后自动续播。 */
@@ -261,6 +276,8 @@ public class Player {
     private final Context appCtx;
     private final Library library;
     private final SharedPreferences sp;
+    /** 轻量播放进度（独立 SP 文件）：定期写它，避免每 15 秒重写几百 KB 的队列 JSON。 */
+    private final SharedPreferences progressSp;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<Listener> listeners = new ArrayList<Listener>();
     private final Random random = new Random();
@@ -347,6 +364,8 @@ public class Player {
     private volatile int pendingProxySeekMs;
     /** 每次发起「边下边播写盘」递增；旧任务收尾时不能清掉新任务的进度/唤醒锁。 */
     private volatile int progressiveSeq;
+    /** 当前正在写盘的前台下载状态：切歌 / 切网重启时取消它，让新任务立即接管 .part 断点。 */
+    private volatile LocalCacheProxy.DownloadState activeProgressiveState;
     /** 前台「先下载后播」期间的 CPU 唤醒锁（慢速下载可能持续几分钟，息屏不能被休眠打断） */
     private android.os.PowerManager.WakeLock downloadWake;
 
@@ -646,6 +665,7 @@ public class Player {
         this.appCtx = ctx.getApplicationContext();
         this.library = Library.get(appCtx);
         this.sp = appCtx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+        this.progressSp = appCtx.getSharedPreferences("sp_progress", Context.MODE_PRIVATE);
         this.audioManager = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
         this.mode = library.settings().playMode();
         this.volumePercent = library.settings().volume();
@@ -930,6 +950,13 @@ public class Player {
         Item cur = current();
         if (cur == null) return;
         main.removeCallbacks(releasePausedStream);
+        // 切歌 / 切网重新起播：作废在途建流（否则旧歌的“建流已在途”防抖会拦掉新地址起播），
+        // 并取消旧地址的前台写盘下载（保留 .part，新任务用当前地址断点续传）。
+        bassGen++;
+        bassPendingTrackId = "";
+        LocalCacheProxy.DownloadState prevState = activeProgressiveState;
+        activeProgressiveState = null;
+        if (prevState != null) prevState.cancel();
         playbackEpoch++;
         playbackSongId = cur.id == null ? "" : cur.id;
         // 本地要起播了 → 若正在 DLNA 推送，先把音箱那边停掉并清状态，否则两边同时出声。
@@ -1350,7 +1377,7 @@ public class Player {
                 // 典型是 MP4/M4A 的 moov 在文件末尾 —— 必须拿到整个文件才能解码，无法流式播放。
                 // 这类文件下载到本地就能正常播，所以改成「先整段下载再播」（现在 CDN 4MB/s，2MB 半秒）。
                 if (err == 47 || err == 41 || err == 44) {
-                    downloadThenPlay(song, url);
+                    downloadThenPlay(song, urlFor(song));
                     return;
                 }
                 // ★ 网络类错误（40 超时 / 32 无网络 / 10 SSL / 48 协议 / 49 拒绝）先重试，别急着判死刑。
@@ -1394,7 +1421,7 @@ public class Player {
                 if (isNetworkError(err)) {
                     PlayLog.w(TAG, "BASS 网络错误重试 3 次仍未成功，整段下载兜底 song=" + song.id);
                     notifyError("网络不稳，正在整段下载后播放…");
-                    downloadThenPlay(song, url);
+                    downloadThenPlay(song, urlFor(song));
                     return;
                 }
                 // 只有「文件本身的问题」才自动跳过：
@@ -2049,6 +2076,10 @@ public class Player {
                                 trackChanged = true;
                                 break;
                             }
+                            if (state != null && state.isCancelled()) {
+                                aborted = true;
+                                break;
+                            }
                         }
                     }
                     // 省流模式：下载途中切到蜂窝（WiFi 出门/断开）不该继续把整首下完 ——
@@ -2280,6 +2311,9 @@ public class Player {
         }
         final java.io.File part = new java.io.File(out.getAbsolutePath() + ".part");
         final LocalCacheProxy.DownloadState state = new LocalCacheProxy.DownloadState();
+        LocalCacheProxy.DownloadState prevState = activeProgressiveState;
+        activeProgressiveState = state;
+        if (prevState != null && prevState != state) prevState.cancel();
         long bytesPerSec = 0;
         if (song.bitrate > 100000) bytesPerSec = song.bitrate / 8L;          // 声屿返回 bps
         else if (song.bitrate > 0) bytesPerSec = song.bitrate * 1000L / 8L;  // 标准 Subsonic 返回 kbps
@@ -2332,6 +2366,7 @@ public class Player {
                 main.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (state == activeProgressiveState) activeProgressiveState = null;
                         boolean stillOwner = taskSeq == progressiveSeq;
                         if (stillOwner) {
                             boolean owned = song.id != null && song.id.equals(foregroundDownloadId);
@@ -2474,7 +2509,7 @@ public class Player {
                             main.post(ticker);
                         }
                         if (targetPos > 0) seekAfterStart(nh, targetPos);
-                        saveState();
+                        saveProgressOnly();
                         PlayLog.w(TAG, "边下边播完成 → 切换本地文件流并释放 BASS URL 缓冲 song="
                                 + song.id + " pos=" + targetPos + " playing=" + playing);
                         lastResourceLogAt = 0;
@@ -2636,6 +2671,9 @@ public class Player {
     }
 
     private void releaseBassStream() {
+        // 作废在途建流：旧句柄回来时 gen 已对不上，会被丢弃，不会覆盖新流。
+        bassGen++;
+        bassPendingTrackId = "";
         if (bassStream != 0) {
             try {
                 BassNative.nativeStop(bassStream);
@@ -2978,7 +3016,7 @@ public class Player {
             }
             BassNative.nativeSeekSec(bassStream, positionMs / 1000.0);
             notifyProgress();
-            saveState();
+            saveProgressOnly();
             return;
         }
         if (mp != null && !preparing) {
@@ -2988,7 +3026,7 @@ public class Player {
             }
         }
         notifyProgress();
-        saveState();
+        saveProgressOnly();
     }
 
 
@@ -3071,6 +3109,7 @@ public class Player {
             }
             PlayLog.w(TAG, "存档 song=" + (cur == null ? "无" : cur.id) + " pos=" + positionMs
                     + " playing=" + playing + " 落盘=" + ok);
+            saveProgressOnly();
         } catch (Exception ignored) {
         }
     }
@@ -3097,12 +3136,38 @@ public class Player {
                 return false;
             }
             JSONObject o = new JSONObject(raw);
-            if (!o.optBoolean("playing", false)) {
+            boolean resumePlaying = o.optBoolean("playing", false);
+            long savedAt = o.optLong("savedAt", 0);
+            int resumePos = positionMs;
+            int resumeIndex = index;
+            // 轻量进度每 15 秒更新一次，通常比全量队列状态新：以它为准（曲目、位置、播放状态）。
+            try {
+                String prog = progressSp.getString("progress", "");
+                if (prog != null && prog.length() > 0) {
+                    String[] f = prog.split("\t");
+                    if (f.length >= 5) {
+                        long pSavedAt = Long.parseLong(f[3]);
+                        if (pSavedAt >= savedAt) {
+                            resumePlaying = "1".equals(f[4]);
+                            resumeIndex = Integer.parseInt(f[1]);
+                            resumePos = Integer.parseInt(f[2]);
+                            savedAt = pSavedAt;
+                            for (int i = 0; i < queue.size(); i++) {
+                                if (queue.get(i).id != null && queue.get(i).id.equals(f[0])) {
+                                    resumeIndex = i;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            if (!resumePlaying) {
                 PlayLog.w(TAG, "自动续播跳过：上次不是播放中");
                 sp.edit().putBoolean("autoResumeOk", false).apply();
                 return false;
             }
-            long savedAt = o.optLong("savedAt", 0);
             long age = System.currentTimeMillis() - savedAt;
             if (savedAt <= 0 || age > AUTO_RESUME_WINDOW_MS) {
                 PlayLog.w(TAG, "自动续播跳过：状态太旧（" + (age / 1000) + " 秒）");
@@ -3114,6 +3179,9 @@ public class Player {
                 sp.edit().putBoolean("autoResumeOk", false).apply();
                 return false;
             }
+            if (resumeIndex >= 0 && resumeIndex < queue.size()) index = resumeIndex;
+            positionMs = Math.max(0, resumePos);
+            restoreSeekMs = positionMs;
             PlayLog.w(TAG, "检测到上次被系统杀掉时正在播放 → 自动续播 song=" + current().id
                     + " pos=" + positionMs + "（" + (age / 1000) + " 秒前）");
             playWhenReady = true;

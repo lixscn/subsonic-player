@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Update Announcement &amp; Release History — Subsonic Player</title>
-<meta name="description" content="Subsonic Player client update announcements, release notes and version history. Android 1.3.2 focuses on long-play stability: block-mode proxy streams, automatic resume after system reclaim and network recovery.">
+<meta name="description" content="Subsonic Player client update announcements, release notes and version history. Android 1.3.3 adds instant resume on network switch, in-flight stream invalidation and lightweight progress saving, plus the block-mode proxy and auto-resume fixes.">
 <meta name="theme-color" content="#0e1116">
 <link rel="canonical" href="https://www.lixs.fun/en/releases.html">
 <link rel="alternate" hreflang="zh-CN" href="https://www.lixs.fun/releases.html">
@@ -38,16 +38,40 @@
     <h1>Update announcement &amp; release history</h1>
     <p class="lead">This page records announcements, release notes and version history for the <strong>Subsonic Player client</strong>. Xingyu Music is a separate, self-hosted music library platform — see the <a href="/xingyu/">Xingyu platform page</a> for its deployment and protocol capabilities.</p>
     <nav class="release-toc" aria-label="On this page">
-      <a href="#v1-3-2">Latest: Android 1.3.2 (2027-01-01)</a>
+      <a href="#v1-3-3">Latest: Android 1.3.3 (2027-01-01)</a>
+      <a href="#v1-3-2">1.3.2 (2027-01-01)</a>
       <a href="#v1-3-1">1.3.1 (2026-12-30)</a>
       <a href="#v1-3-0">1.3.0 (2026-12-25)</a>
       <a href="#v1-2-1">1.2.1 (2026-12-20)</a>
       <a href="/en/#download">Download latest</a>
     </nav>
 
-    <article class="release-card" id="v1-3-2">
+    <article class="release-card" id="v1-3-3">
       <div class="release-top">
         <span class="release-pill">Latest announcement</span>
+        <span class="release-date">2027-01-01</span>
+        <div class="release-meta"><span>Android 1.3.3</span><span>versionCode 10303</span><span>Original quality preserved</span></div>
+      </div>
+      <h2>Android 1.3.3: instant resume on network switch and lightweight progress saving</h2>
+      <p>1.3.2 device testing found that when a Wi-Fi ↔ cellular switch happened while the play-while-downloading stream was still being created, the old in-flight proxy stream blocked the new address from starting, leaving up to ~41 seconds of silence until the download fallback recovered. Also, after adding all songs to the queue (518 tracks), playback state was ~409KB and rewritten every 15 seconds. 1.3.3 fixes both while keeping all 1.3.2 long-play fixes.</p>
+      <h3 class="release-subhead">What changed</h3>
+      <ul class="release-notes">
+        <li><strong>Instant resume on network switch:</strong> restarting playback after a track/network switch immediately invalidates the in-flight stream and cancels the old-address foreground download (the <code>.part</code> file is kept for the new address to resume). Download fallback now uses the currently available address. On-device test: opening Wi-Fi while playing on cellular rebuilt the proxy stream at the new address 0.1s after “address switched → resume from breakpoint”; 0.56s to create the stream, 339ms to finish and switch to the local file at the same position (pos=7947), Native=44MB.</li>
+        <li><strong>Lightweight progress saving:</strong> every 15 seconds only a tiny standalone file is written (tens of bytes: track, index, position, time, playing state); the full queue JSON is saved synchronously only on playback start / pause / resume / track change, instead of rewriting 409KB periodically.</li>
+        <li><strong>All 1.3.2 fixes remain:</strong> local proxy streams use <code>BASS_STREAM_BLOCK</code> to bound Native buffering (direct URL streams are unchanged); the disk-backed threshold drops from 32 MiB to 8 MiB covering 20–30MB FLACs; bps/kbps estimation is fixed; playback auto-resumes at the saved track/position after system reclaim; network interruption/recovery resumes automatically; the foreground media notification stays ongoing.</li>
+        <li><strong>System power note:</strong> MIUI / HyperOS power policies may still terminate background processes. Enable Autostart, set the battery saver policy to No restrictions, and turn on “Continue playing after task is swiped away” and notifications.</li>
+        <li><strong>Delivery:</strong> 1.3.2 clients can update through the block-level delta; other versions download the full APK. Update manifests are signed with RSA-3072 / SHA-256.</li>
+      </ul>
+      <div class="release-foot">
+        <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.3.apk" download>Download Android 1.3.3</a>
+        <a class="btn" href="/en/#updates">Back to announcement</a>
+      </div>
+      <p class="release-hash">APK: 5,428,876 bytes · SHA-256 1df1aa4bfdb74727735e6384e348911431243a1bffe690f0ddb5c650859c2f6f · 1.3.2→1.3.3 delta: 267,982 bytes</p>
+    </article>
+
+    <article class="release-card" id="v1-3-2">
+      <div class="release-top">
+        <span class="release-pill">Previous release</span>
         <span class="release-date">2027-01-01</span>
         <div class="release-meta"><span>Android 1.3.2</span><span>versionCode 10302</span><span>Original quality preserved</span></div>
       </div>
