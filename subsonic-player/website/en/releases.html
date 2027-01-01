@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Update Announcement &amp; Release History — Subsonic Player</title>
-<meta name="description" content="Subsonic Player client update announcements, release notes and version history. Android 1.3.3 adds instant resume on network switch, in-flight stream invalidation and lightweight progress saving, plus the block-mode proxy and auto-resume fixes.">
+<meta name="description" content="Subsonic Player client update announcements, release notes and version history. Android 1.3.4 fixes GitHub Release primary-source Android asset naming; functionality matches 1.3.3 (instant resume on network switch, lightweight progress saving and BASS_STREAM_BLOCK proxy fixes).">
 <meta name="theme-color" content="#0e1116">
 <link rel="canonical" href="https://www.lixs.fun/en/releases.html">
 <link rel="alternate" hreflang="zh-CN" href="https://www.lixs.fun/releases.html">
@@ -38,7 +38,8 @@
     <h1>Update announcement &amp; release history</h1>
     <p class="lead">This page records announcements, release notes and version history for the <strong>Subsonic Player client</strong>. Xingyu Music is a separate, self-hosted music library platform — see the <a href="/xingyu/">Xingyu platform page</a> for its deployment and protocol capabilities.</p>
     <nav class="release-toc" aria-label="On this page">
-      <a href="#v1-3-3">Latest: Android 1.3.3 (2027-01-01)</a>
+      <a href="#v1-3-4">Latest: Android 1.3.4 (2027-01-01)</a>
+      <a href="#v1-3-3">1.3.3 (2027-01-01)</a>
       <a href="#v1-3-2">1.3.2 (2027-01-01)</a>
       <a href="#v1-3-1">1.3.1 (2026-12-30)</a>
       <a href="#v1-3-0">1.3.0 (2026-12-25)</a>
@@ -46,9 +47,31 @@
       <a href="/en/#download">Download latest</a>
     </nav>
 
-    <article class="release-card" id="v1-3-3">
+    <article class="release-card" id="v1-3-4">
       <div class="release-top">
         <span class="release-pill">Latest announcement</span>
+        <span class="release-date">2027-01-01</span>
+        <div class="release-meta"><span>Android 1.3.4</span><span>versionCode 10304</span><span>Original quality preserved</span></div>
+      </div>
+      <h2>Android 1.3.4: primary-source asset matching fix</h2>
+      <p>The GitHub Release workflow for 1.3.2 / 1.3.3 hardcoded Android asset names to 1.3.1, so the Release carried a new manifest but an old APK. The website fallback and app functionality were unaffected. 1.3.4 resolves the APK and delta filenames from the signed manifest and republishes the correct primary assets.</p>
+      <h3 class="release-subhead">What changed</h3>
+      <ul class="release-notes">
+        <li><strong>Primary-source fix:</strong> GitHub Release asset names now come from <code>artifact.url</code> / <code>delta.url</code> in <code>xingyu-android-manifest.json</code> instead of a hardcoded version; APK, delta, manifest and SHA-256 match. The client still falls back to <code>https://www.lixs.fun/updates/</code> if the primary download fails.</li>
+        <li><strong>Same functionality as 1.3.3:</strong> restarting playback after a track/network switch immediately invalidates the in-flight stream and cancels the old-address download (device test rebuilt the proxy stream 0.1s after a network switch); every 15 seconds only a tiny progress file is written, and the full queue only on low-frequency events; local proxy streams use <code>BASS_STREAM_BLOCK</code> to bound Native buffering; the 8 MiB threshold covers 20–30MB FLACs; bps/kbps estimation is fixed; system reclaim / network recovery auto-resumes; the foreground notification stays ongoing.</li>
+        <li><strong>System power note:</strong> MIUI / HyperOS may still terminate background processes. Enable Autostart, set the battery saver policy to No restrictions, and turn on “Continue playing after task is swiped away” and notifications.</li>
+        <li><strong>Delivery:</strong> original quality is preserved with no transcoding; 1.3.3 clients can update through a 45,220-byte delta, other versions download the full APK. Manifests are signed with RSA-3072 / SHA-256.</li>
+      </ul>
+      <div class="release-foot">
+        <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.4.apk" download>Download Android 1.3.4</a>
+        <a class="btn" href="/en/#updates">Back to announcement</a>
+      </div>
+      <p class="release-hash">APK: 5,428,876 bytes · SHA-256 60d146c9e940afe467258250f75db4ba5664a8f9929a348962bee9195f18cda6 · 1.3.3→1.3.4 delta: 45,220 bytes</p>
+    </article>
+
+    <article class="release-card" id="v1-3-3">
+      <div class="release-top">
+        <span class="release-pill">Previous release</span>
         <span class="release-date">2027-01-01</span>
         <div class="release-meta"><span>Android 1.3.3</span><span>versionCode 10303</span><span>Original quality preserved</span></div>
       </div>

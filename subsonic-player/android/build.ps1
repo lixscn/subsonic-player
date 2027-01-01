@@ -73,8 +73,8 @@ $D8         = Join-Path $BuildTools 'd8.bat'
 $ZipAlign   = Join-Path $BuildTools 'zipalign.exe'
 $ApkSigner  = Join-Path $BuildTools 'apksigner.bat'
 
-$VersionCode = 10303
-$VersionName = '1.3.3'
+$VersionCode = 10304
+$VersionName = '1.3.4'
 $MinSdk      = 29
 $TargetSdk   = 34
 

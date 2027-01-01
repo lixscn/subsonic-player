@@ -44,7 +44,7 @@
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "Music Player",
   "operatingSystem": "Windows 10/11, Android 10+, HarmonyOS NEXT",
-  "softwareVersion": "1.3.3",
+  "softwareVersion": "1.3.4",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "inLanguage": "en",
@@ -151,7 +151,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3v-6zm0 13 7.5 1v-6.9H3v5.9zm9 1.2L21 21V12.6h-9v7.1zm0-15.4v7.2h9V3l-9 1.3z"/></svg>
             Download for Windows
           </a>
-          <a class="btn" href="/downloads/SubsonicPlayer-android-1.3.3.apk" download>
+          <a class="btn" href="/downloads/SubsonicPlayer-android-1.3.4.apk" download>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.6 9.5 19 7.1a.4.4 0 0 0-.7-.4l-1.4 2.5a8.6 8.6 0 0 0-7.8 0L7.7 6.7a.4.4 0 0 0-.7.4l1.4 2.4A8.2 8.2 0 0 0 4 16h16a8.2 8.2 0 0 0-4.4-6.5zM9 13.5a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8zm6 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z"/></svg>
             Download for Android
           </a>
@@ -181,32 +181,36 @@
       <div class="section-head">
         <p class="eyebrow">Release Announcement</p>
         <h2>Update announcement</h2>
-        <p class="section-sub">Subsonic Player for Android 1.3.3 is now available. This release fixes network-switch stalls where an in-flight stream blocked the new address for up to ~41 seconds, and replaces the 409KB full-queue write every 15 seconds with a lightweight progress file.</p>
+        <p class="section-sub">Subsonic Player for Android 1.3.4 is now available. This release fixes the primary GitHub Releases asset mismatch: Android APK and delta filenames are now resolved from the signed manifest. Functionally it matches 1.3.3, including instant resume on network switch, lightweight progress saving and the BASS_STREAM_BLOCK proxy fix.</p>
       </div>
       <div class="release-card">
         <div class="release-top">
           <span class="release-pill">Latest release</span>
           <span class="release-date">2027-01-01</span>
-          <div class="release-meta"><span>Android 1.3.3</span><span>versionCode 10303</span></div>
+          <div class="release-meta"><span>Android 1.3.4</span><span>versionCode 10304</span></div>
         </div>
-        <h3>Android 1.3.3: instant resume on network switch and lightweight progress saving</h3>
-        <p>1.3.2 device testing found that when a Wi-Fi ↔ cellular switch happened while the play-while-downloading stream was still being created, the old in-flight proxy stream blocked the new address from starting, leaving up to ~41 seconds of silence until the download fallback recovered. Also, after adding all songs to the queue (518 tracks), playback state was ~409KB and rewritten every 15 seconds. 1.3.3 fixes both while keeping all 1.3.2 long-play fixes.</p>
+        <h3>Android 1.3.4: primary-source asset matching fix</h3>
+        <p>The GitHub Release workflow for 1.3.2 / 1.3.3 hardcoded Android asset names to 1.3.1, so the Release carried a new manifest but an old APK. The website fallback and app functionality were unaffected. 1.3.4 resolves the APK and delta filenames from the signed manifest and republishes the correct primary assets.</p>
         <h4 class="release-subhead">What changed</h4>
         <ul class="release-notes">
-          <li><strong>Instant resume on network switch:</strong> restarting playback after a track/network switch immediately invalidates the in-flight stream and cancels the old-address foreground download (the <code>.part</code> file is kept for the new address to resume). Download fallback now uses the currently available address. On-device test: opening Wi-Fi while playing on cellular rebuilt the proxy stream at the new address 0.1s after “address switched → resume from breakpoint”; 0.56s to create the stream, 339ms to finish and switch to the local file at the same position (pos=7947), Native=44MB.</li>
-          <li><strong>Lightweight progress saving:</strong> every 15 seconds only a tiny standalone file is written (tens of bytes: track, index, position, time, playing state); the full queue JSON is saved synchronously only on playback start / pause / resume / track change, instead of rewriting 409KB periodically.</li>
-          <li><strong>All 1.3.2 fixes remain:</strong> local proxy streams use <code>BASS_STREAM_BLOCK</code> to bound Native buffering (direct URL streams are unchanged); the disk-backed threshold drops from 32 MiB to 8 MiB covering 20–30MB FLACs; bps/kbps estimation is fixed; playback auto-resumes at the saved track/position after system reclaim; network interruption/recovery resumes automatically; the foreground media notification stays ongoing.</li>
-          <li><strong>System power note:</strong> MIUI / HyperOS power policies may still terminate background processes. Enable Autostart, set the battery saver policy to No restrictions, and turn on “Continue playing after task is swiped away” and notifications.</li>
+          <li><strong>Primary-source fix:</strong> GitHub Release asset names now come from <code>artifact.url</code> / <code>delta.url</code> in <code>xingyu-android-manifest.json</code> instead of a hardcoded version; APK, delta, manifest and SHA-256 match. The client still falls back to <code>https://www.lixs.fun/updates/</code> if the primary download fails.</li>
+          <li><strong>Same functionality as 1.3.3:</strong> restarting playback after a track/network switch immediately invalidates the in-flight stream and cancels the old-address download (device test rebuilt the proxy stream 0.1s after a network switch); every 15 seconds only a tiny progress file is written, and the full queue only on low-frequency events; local proxy streams use <code>BASS_STREAM_BLOCK</code> to bound Native buffering; the 8 MiB threshold covers 20–30MB FLACs; bps/kbps estimation is fixed; system reclaim / network recovery auto-resumes; the foreground notification stays ongoing.</li>
+          <li><strong>System power note:</strong> MIUI / HyperOS may still terminate background processes. Enable Autostart, set the battery saver policy to No restrictions, and turn on “Continue playing after task is swiped away” and notifications.</li>
+          <li><strong>Delivery:</strong> original quality is preserved with no transcoding; 1.3.3 clients can update through a 45,220-byte delta, other versions download the full APK. Manifests are signed with RSA-3072 / SHA-256.</li>
         </ul>
         <div class="release-foot">
-          <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.3.apk" download>Download Android 1.3.3</a>
+          <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.4.apk" download>Download Android 1.3.4</a>
           <a class="btn" href="/en/releases.html">Full release history</a>
         </div>
-        <p class="release-hash">APK SHA-256: 1df1aa4bfdb74727735e6384e348911431243a1bffe690f0ddb5c650859c2f6f · 5,428,876 bytes · 1.3.2→1.3.3 delta: 267,982 bytes</p>
+        <p class="release-hash">APK SHA-256: 60d146c9e940afe467258250f75db4ba5664a8f9929a348962bee9195f18cda6 · 5,428,876 bytes · 1.3.3→1.3.4 delta: 45,220 bytes</p>
       </div>
 
       <h3 class="release-subhead">Release history</h3>
       <ul class="release-list">
+        <li class="release-item">
+          <div class="ver">1.3.4<small>2027-01-01 · Android</small></div>
+          <div><h4>Primary-source asset matching fix</h4><ul><li>GitHub Release APK / delta names now come from the signed manifest, fixing the old-APK mismatch on the primary source.</li><li>Same functionality as 1.3.3; 1.3.3 → 1.3.4 delta is 45,220 bytes.</li></ul><a href="/en/releases.html#v1-3-4">Details →</a></div>
+        </li>
         <li class="release-item">
           <div class="ver">1.3.3<small>2027-01-01 · Android</small></div>
           <div><h4>Instant resume on network switch and lightweight progress saving</h4><ul><li>Restarting after a network switch invalidates the old in-flight stream and cancels the old download; on-device test rebuilt the proxy stream 0.1s after the switch.</li><li>Every 15 seconds only a tiny progress file is written; the full queue is saved only on start/pause and similar low-frequency events.</li></ul><a href="/en/releases.html#v1-3-3">Details →</a></div>
@@ -218,10 +222,6 @@
         <li class="release-item">
           <div class="ver">1.3.1<small>2026-12-30 · Android</small></div>
           <div><h4>Progressive disk-backed playback and Native buffer release</h4><ul><li>Original-quality files play while downloading and cache to disk, then switch to a local file stream.</li><li>30-second pause cleanup, resource sampling and Bluetooth metadata fixes.</li></ul><a href="/en/releases.html#v1-3-1">Details →</a></div>
-        </li>
-        <li class="release-item">
-          <div class="ver">1.3.0<small>2026-12-25 · multi-platform</small></div>
-          <div><h4>Independent client updates and optional Xingyu integration</h4><ul><li>Android / Windows / HarmonyOS clients use GitHub Releases with a website mirror fallback.</li><li>RSA-3072 signed manifests, Android block-level delta updates and a refreshed Windows palette.</li></ul><a href="/en/releases.html#v1-3-0">Details →</a></div>
         </li>
       </ul>
       <p class="changelog-note">Older versions and downloads are listed in the <a href="/en/releases.html">release history</a> and on <a href="https://github.com/lixscn/subsonic-player/releases" rel="noopener">GitHub Releases</a>.</p>
@@ -351,7 +351,7 @@
         </article>
         <article class="dl-card">
           <h3>Android app</h3>
-          <p class="dl-ver">v1.3.3 · minSdk 29 (Android 10+)</p>
+          <p class="dl-ver">v1.3.4 · minSdk 29 (Android 10+)</p>
           <ul>
             <li>Background playback, notification and lock-screen controls, headset buttons and audio focus</li>
             <li>DLNA / UPnP casting: play on LAN speakers, TVs and AV receivers with your phone as the remote</li>
@@ -359,7 +359,7 @@
             <li>Native UI: bottom navigation, mini player, full-screen player with lyrics and queue</li>
             <li>Separate LAN and WAN addresses — switch to your HTTPS domain automatically when away</li>
           </ul>
-          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-1.3.3.apk" download>Download for Android (~5.4 MB)</a>
+          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-1.3.4.apk" download>Download for Android (~5.4 MB)</a>
           <p class="hint">The APK is self-signed; allow installation from unknown sources when prompted. Built-in decoders: mp3 / m4a (AAC) / FLAC / WAV / OGG / DSD (.dsf) / APE / WavPack / Opus — no server-side transcoding required.</p>
         </article>
         <article class="dl-card">

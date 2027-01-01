@@ -47,7 +47,7 @@
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "音乐播放器",
   "operatingSystem": "Windows 10/11, Android 10+, HarmonyOS NEXT",
-  "softwareVersion": "1.3.3",
+  "softwareVersion": "1.3.4",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "inLanguage": "zh-CN",
@@ -157,7 +157,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3v-6zm0 13 7.5 1v-6.9H3v5.9zm9 1.2L21 21V12.6h-9v7.1zm0-15.4v7.2h9V3l-9 1.3z"/></svg>
             下载 Windows 版
           </a>
-          <a class="btn" href="/downloads/SubsonicPlayer-android-1.3.3.apk" download>
+          <a class="btn" href="/downloads/SubsonicPlayer-android-1.3.4.apk" download>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.6 9.5 19 7.1a.4.4 0 0 0-.7-.4l-1.4 2.5a8.6 8.6 0 0 0-7.8 0L7.7 6.7a.4.4 0 0 0-.7.4l1.4 2.4A8.2 8.2 0 0 0 4 16h16a8.2 8.2 0 0 0-4.4-6.5zM9 13.5a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8zm6 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z"/></svg>
             下载 Android 版
           </a>
@@ -187,32 +187,36 @@
       <div class="section-head">
         <p class="eyebrow">Release Announcement</p>
         <h2>更新公告</h2>
-        <p class="section-sub">Subsonic Player Android 1.3.3 已发布。本次更新修复 Wi-Fi ↔ 移动数据切网时旧建流拦截新地址、最长约 41 秒才恢复的问题，并把播放中每 15 秒的 409KB 全量队列存档改为轻量进度文件。</p>
+        <p class="section-sub">Subsonic Player Android 1.3.4 已发布。本次修复更新主源（GitHub Releases）资产错配：Android APK 与差分文件名改为从签名清单自动解析；功能与 1.3.3 一致，包含切网立即续播、轻量进度存档与 BLOCK 代理流等全部长播修复。</p>
       </div>
       <div class="release-card">
         <div class="release-top">
           <span class="release-pill">最新版本</span>
           <span class="release-date">2027-01-01</span>
-          <div class="release-meta"><span>Android 1.3.3</span><span>versionCode 10303</span></div>
+          <div class="release-meta"><span>Android 1.3.4</span><span>versionCode 10304</span></div>
         </div>
-        <h3>Android 1.3.3：切网立即续播与轻量进度存档</h3>
-        <p>1.3.2 真机验证中发现：Wi-Fi 与移动数据切换若发生在边下边播建流阶段，旧代理建流仍在途会拦住新地址起播，只能等下载兜底（最长约 41 秒）；另外把全部歌曲加入队列后（518 首）播放状态约 409KB，每 15 秒全量写入会给主线程与存储带来不必要负担。1.3.3 修复这两个问题，并保留 1.3.2 的全部长播修复。</p>
+        <h3>Android 1.3.4：更新主源资产匹配修复</h3>
+        <p>1.3.2 / 1.3.3 的 GitHub Release 工作流把 Android 资产文件名硬编码为 1.3.1，导致 Release 中 manifest 是新版却打包了旧 APK；官网回退源与客户端功能本身不受影响。1.3.4 将发布流程改为从签名清单自动读取 APK / 差分文件名，并重新发布正确的主源资产。</p>
         <h4 class="release-subhead">更新内容公示</h4>
         <ul class="release-notes">
-          <li><strong>切网立即续播：</strong>切歌 / 切网重新起播时立即作废在途建流，并取消旧地址的前台下载（保留 <code>.part</code> 给新地址断点续传）；下载兜底改用当前可用地址。真机实测移动数据播放中途打开 Wi-Fi：日志“地址已切换 → 断点续播”后 0.1 秒即以新地址重建代理流，0.56 秒建流成功，内网 339ms 落盘切本地并保持位置（pos=7947），Native=44MB。</li>
-          <li><strong>轻量进度存档：</strong>播放中每 15 秒仅写独立小文件（几十字节：曲目、索引、位置、时间、播放状态）；完整队列 JSON 只在起播 / 暂停 / 恢复 / 切歌等低频节点同步保存，不再周期性写 409KB。</li>
-          <li><strong>保留 1.3.2 的全部修复：</strong>本地代理流使用 <code>BASS_STREAM_BLOCK</code> 限制 Native 缓冲（普通直连 URL 流不变）；代理落盘阈值由 32 MiB 降到 8 MiB，覆盖 20–30MB FLAC；修正 bps / kbps 估算；系统回收进程后冷启动按上次曲目与位置自动续播；网络中断 / 恢复自动续播；前台媒体通知常驻。</li>
-          <li><strong>系统省电提示：</strong>MIUI / 澎湃的省电策略仍可能终止后台进程，请在设置中打开「自启动」、「省电策略 → 无限制」，开启「划掉最近任务后继续播放」与通知权限。</li>
+          <li><strong>更新主源修正：</strong>GitHub Release 的 Android APK 与差分包名称从 <code>xingyu-android-manifest.json</code> 的 <code>artifact.url</code> / <code>delta.url</code> 解析，不再硬编码版本号；Release 中 APK、差分、manifest 与 SHA-256 一一对应。客户端主源下载失败仍回退 <code>https://www.lixs.fun/updates/</code>。</li>
+          <li><strong>功能与 1.3.3 一致：</strong>切网 / 切歌重新起播立即作废在途建流并取消旧地址下载（真机实测切网 0.1 秒重建代理流续播）；每 15 秒只写几十字节轻量进度，完整队列仅在低频节点保存；本地代理流 <code>BASS_STREAM_BLOCK</code> 限制 Native 缓冲；8MiB 阈值覆盖 20–30MB FLAC；修正 bps / kbps 估算；系统回收 / 网络恢复自动续播；前台通知常驻。</li>
+          <li><strong>系统省电提示：</strong>MIUI / 澎湃仍可能终止后台进程，请在设置中打开「自启动」、「省电策略 → 无限制」，开启「划掉最近任务后继续播放」与通知权限。</li>
+          <li><strong>传输与更新：</strong>保持原始音质、不转码；1.3.3 客户端可通过 45,220 字节增量包升级，其他版本下载完整 APK。更新清单使用 RSA-3072 / SHA-256 签名校验。</li>
         </ul>
         <div class="release-foot">
-          <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.3.apk" download>下载 Android 1.3.3</a>
+          <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.4.apk" download>下载 Android 1.3.4</a>
           <a class="btn" href="/releases.html">查看完整更新记录</a>
         </div>
-        <p class="release-hash">APK SHA-256：1df1aa4bfdb74727735e6384e348911431243a1bffe690f0ddb5c650859c2f6f · 5,428,876 字节 · 1.3.2→1.3.3 差分 267,982 字节</p>
+        <p class="release-hash">APK SHA-256：60d146c9e940afe467258250f75db4ba5664a8f9929a348962bee9195f18cda6 · 5,428,876 字节 · 1.3.3→1.3.4 差分 45,220 字节</p>
       </div>
 
       <h3 class="release-subhead">更新记录</h3>
       <ul class="release-list">
+        <li class="release-item">
+          <div class="ver">1.3.4<small>2027-01-01 · Android</small></div>
+          <div><h4>更新主源资产匹配修复</h4><ul><li>GitHub Release 的 APK / 差分文件名改为从签名清单自动读取，修正主源错配旧 APK。</li><li>功能与 1.3.3 一致；1.3.3 → 1.3.4 增量 45,220 字节。</li></ul><a href="/releases.html#v1-3-4">查看详情 →</a></div>
+        </li>
         <li class="release-item">
           <div class="ver">1.3.3<small>2027-01-01 · Android</small></div>
           <div><h4>切网立即续播与轻量进度存档</h4><ul><li>切网重新起播立即作废旧建流、取消旧下载并改用新地址，实测 0.1 秒重建代理流续播。</li><li>每 15 秒只写几十字节进度小文件；完整队列只在起播/暂停等低频节点保存。</li></ul><a href="/releases.html#v1-3-3">查看详情 →</a></div>
@@ -224,10 +228,6 @@
         <li class="release-item">
           <div class="ver">1.3.1<small>2026-12-30 · Android</small></div>
           <div><h4>边下边播写盘与 BASS Native 缓冲释放</h4><ul><li>大文件走代理边下边播 + 磁盘落盘，完成后切本地文件流。</li><li>暂停 30 秒释放解码缓存；新增资源采样；修复蓝牙歌名偶发缺失。</li></ul><a href="/releases.html#v1-3-1">查看详情 →</a></div>
-        </li>
-        <li class="release-item">
-          <div class="ver">1.3.0<small>2026-12-25 · 多端</small></div>
-          <div><h4>独立客户端更新与声屿可选接入</h4><ul><li>Android / Windows / HarmonyOS 客户端接入 GitHub Releases 主源与官网镜像回退。</li><li>RSA-3072 签名清单、Android 块级差分；保留原有服务与界面。</li></ul><a href="/releases.html#v1-3-0">查看详情 →</a></div>
         </li>
       </ul>
       <p class="changelog-note">更早的客户端版本与下载文件可在 <a href="/releases.html">更新记录</a> 与 <a href="https://github.com/lixscn/subsonic-player/releases" rel="noopener">GitHub Releases</a> 查看。</p>
@@ -360,7 +360,7 @@
         </article>
         <article class="dl-card">
           <h3>Android 客户端</h3>
-          <p class="dl-ver">v1.3.3 · minSdk 29（Android 10+）</p>
+          <p class="dl-ver">v1.3.4 · minSdk 29（Android 10+）</p>
           <ul>
             <li>后台播放 + 通知栏 / 锁屏控制，耳机按键与音频焦点完整支持</li>
             <li>DLNA / UPnP 投送：局域网音箱、电视、功放直接播放，手机当遥控器</li>
@@ -368,7 +368,7 @@
             <li>原生界面：底部导航、迷你播放条、全屏播放页（歌词 / 队列）</li>
             <li>支持内外网双地址，出门自动走域名（HTTPS）</li>
           </ul>
-          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-1.3.3.apk" download>下载 Android 版（约 5.4 MB）</a>
+          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-1.3.4.apk" download>下载 Android 版（约 5.4 MB）</a>
           <p class="hint">APK 为自签名，安装时若提示「未知来源」请选择允许。内置解码：mp3 / m4a(AAC) / FLAC / WAV / OGG / DSD(.dsf) / APE / WavPack / Opus，服务端不转码也能播。</p>
         </article>
         <article class="dl-card">

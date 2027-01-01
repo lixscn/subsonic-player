@@ -21,10 +21,31 @@ jobs:
           set -euo pipefail
           mkdir -p gh-assets
           base="https://www.lixs.fun/updates"
+          curl --fail --location --retry 4 --retry-delay 5 --connect-timeout 20 --max-time 900 \
+            "$base/xingyu-android-manifest.json" --output "gh-assets/xingyu-android-manifest.json"
+          # Android 资产文件名从签名清单的 artifact.url / delta.url 解析（取 basename）。
+          # 以前这里硬编码了版本号，1.3.2/1.3.3 发版时拉了旧的 1.3.1 APK 进 Release；以后发版不再需要改 workflow。
+          mapfile -t android_assets < <(python3 - <<'PY'
+import base64, json, os
+env = json.load(open('gh-assets/xingyu-android-manifest.json', encoding='utf-8'))
+payload = json.loads(base64.b64decode(env['payload']))
+names = [os.path.basename(payload['artifact']['url'])]
+delta = payload.get('delta') or {}
+if delta.get('url'):
+    names.append(os.path.basename(delta['url']))
+print('\n'.join(names))
+PY
+)
+          if [ "${#android_assets[@]}" -lt 1 ]; then
+            echo "cannot resolve Android asset names from manifest" >&2
+            exit 1
+          fi
+          printf 'Android assets from manifest: %s\n' "${android_assets[*]}"
+          for name in "${android_assets[@]}"; do
+            curl --fail --location --retry 4 --retry-delay 5 --connect-timeout 20 --max-time 900 \
+              "$base/$name" --output "gh-assets/$name"
+          done
           for name in \
-            xingyu-android-manifest.json \
-            xingyu-android-1.3.1.apk \
-            xingyu-android-1.3.1-from-1.3.0.delta \
             xingyu-windows-manifest.json \
             xingyu-windows-1.3.0-full.zip \
             xingyu-harmony-manifest.json \
