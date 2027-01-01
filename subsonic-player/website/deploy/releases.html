@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>更新公告与更新记录 — Subsonic Player</title>
-<meta name="description" content="Subsonic Player 客户端更新公告、每次发布的更新内容公示与历史更新记录。Android 1.3.1 已发布：大文件边下边播写盘、BASS Native 缓冲释放与蓝牙歌名修复。">
+<meta name="description" content="Subsonic Player 客户端更新公告、每次发布的更新内容公示与历史更新记录。Android 1.3.2 已发布：BLOCK 代理流限制 Native 内存、后台长播稳定性与自动续播修复。">
 <meta name="theme-color" content="#0e1116">
 <link rel="canonical" href="https://www.lixs.fun/releases.html">
 <link rel="alternate" hreflang="zh-CN" href="https://www.lixs.fun/releases.html">
@@ -39,15 +39,40 @@
     <h1>更新公告与更新记录</h1>
     <p class="lead">这里是 <strong>Subsonic Player 客户端</strong>的更新公告、更新内容公示和历史版本记录。声屿音乐是独立的音乐库平台，平台介绍与部署说明请见 <a href="/xingyu/">声屿平台</a>。</p>
     <nav class="release-toc" aria-label="页面目录">
-      <a href="#v1-3-1">最新：Android 1.3.1（2026-12-30）</a>
+      <a href="#v1-3-2">最新：Android 1.3.2（2027-01-01）</a>
+      <a href="#v1-3-1">1.3.1（2026-12-30）</a>
       <a href="#v1-3-0">1.3.0（2026-12-25）</a>
       <a href="#v1-2-1">1.2.1（2026-12-20）</a>
       <a href="/#download">下载最新版</a>
     </nav>
 
-    <article class="release-card" id="v1-3-1">
+    <article class="release-card" id="v1-3-2">
       <div class="release-top">
         <span class="release-pill">最新公告</span>
+        <span class="release-date">2027-01-01</span>
+        <div class="release-meta"><span>Android 1.3.2</span><span>versionCode 10302</span><span>原始音质不变</span></div>
+      </div>
+      <h2>Android 1.3.2：后台长播稳定性、BLOCK 代理流与自动续播</h2>
+      <p>本次更新继续保留原始音质、不转码。真机 1.3.1 仍出现长时间播放被系统终止，同时边下边播阶段 BASS 的普通 URL 流仍把整首文件缓存在 Native 内存。1.3.2 将代理流改为 BASS 块模式限制 Native 缓冲，播放中持续存档位置，并补齐系统回收 / 网络恢复后的自动续播，加固前台媒体服务。</p>
+      <h3 class="release-subhead">更新内容公示</h3>
+      <ul class="release-notes">
+        <li><strong>限制 Native 缓冲：</strong>本地回环代理流改用 <code>BASS_STREAM_BLOCK</code>（仅代理流，普通直连 URL 流保持原行为），BASS 不再把整首文件缓存在 Native 内存；下载完成后仍无缝切到完整本地文件流并恢复 seek。</li>
+        <li><strong>修正大小估算与阈值：</strong>自动区分声屿返回的 bps 与标准 Subsonic 的 kbps，修正把 44MB FLAC 估算成 45GB 的 bug；代理落盘阈值由 32 MiB 降到 8 MiB，覆盖此前直连 URL 的 20–30MB FLAC。</li>
+        <li><strong>被杀后可续播：</strong>起播成功立即存档，播放中每 15 秒保存当前曲目与位置；系统回收进程后冷启动按上次位置自动续播（用户主动暂停 / 停止不会触发）。</li>
+        <li><strong>网络中断自动恢复：</strong>播放中网络断开或切网时保留断点与播放意图，网络恢复后自动续播；BASS 网络重试改为 2.5s / 6s / 12s 递进，避免网络尚未恢复就耗尽重试。</li>
+        <li><strong>前台服务加固：</strong>媒体通知常驻并设置前台服务即时展示；MIUI / 澎湃的省电策略仍可能终止后台进程，建议在设置中打开「自启动」、「省电策略 → 无限制」，并开启「划掉最近任务后继续播放」与通知权限。</li>
+        <li><strong>传输与更新：</strong>保持原始音质；1.3.1 客户端可通过块级增量包更新，其他版本下载完整 APK。更新清单使用 RSA-3072 / SHA-256 签名校验。</li>
+      </ul>
+      <div class="release-foot">
+        <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.2.apk" download>下载 Android 1.3.2</a>
+        <a class="btn" href="/#updates">返回更新公告</a>
+      </div>
+      <p class="release-hash">APK：5,428,876 字节 · SHA-256 4e94a818224952de55507e658f5e20883b5185f15d6ef313528f5d75e70ece4d · 1.3.1→1.3.2 差分 273,223 字节</p>
+    </article>
+
+    <article class="release-card" id="v1-3-1">
+      <div class="release-top">
+        <span class="release-pill">上一版本</span>
         <span class="release-date">2026-12-30</span>
         <div class="release-meta"><span>Android 1.3.1</span><span>versionCode 10301</span><span>原始音质不变</span></div>
       </div>

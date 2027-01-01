@@ -298,12 +298,18 @@ public class Library {
         void onAddressChanged(String url, long latencyMs);
     }
 
+    /** 网络从不可达恢复可用时回调（主线程）：播放器据此续上因网络中断停下的曲目。 */
+    public interface NetworkListener {
+        void onNetworkAvailable();
+    }
+
     /** 两次探测的最小间隔：系统在网络切换瞬间会连发多个回调，必须防抖 */
     private static final long NET_CHECK_COOLDOWN_MS = 5000;
     /** 收到回调后先等一下再探测：新网络刚建立时立刻探容易假失败 */
     private static final long NET_CHECK_DELAY_MS = 1500;
 
     private AddressListener addressListener;
+    private NetworkListener networkListener;
     private volatile boolean netWatchStarted;
     private boolean netCheckPending;
     private long lastNetCheckAt;
@@ -313,6 +319,21 @@ public class Library {
 
     public void setAddressListener(AddressListener l) {
         this.addressListener = l;
+    }
+
+    public void setNetworkListener(NetworkListener l) {
+        this.networkListener = l;
+    }
+
+    private void notifyNetworkAvailable() {
+        if (networkListener == null) return;
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                NetworkListener l = networkListener;
+                if (l != null) l.onNetworkAvailable();
+            }
+        });
     }
 
     /**
@@ -336,6 +357,7 @@ public class Library {
                     cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
                         @Override
                         public void onAvailable(Network network) {
+                            notifyNetworkAvailable();
                             scheduleNetworkCheck("onAvailable");
                         }
 
@@ -356,6 +378,7 @@ public class Library {
                                 if (validated == capsValidated) return;
                                 capsValidated = validated;
                             }
+                            if (validated) notifyNetworkAvailable();
                             scheduleNetworkCheck("onCapabilitiesChanged");
                         }
                     });

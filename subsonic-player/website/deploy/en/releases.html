@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Update Announcement &amp; Release History — Subsonic Player</title>
-<meta name="description" content="Subsonic Player client update announcements, release notes and version history. Android 1.3.1 adds progressive disk-backed playback, releases the BASS Native buffer on handoff and fixes Bluetooth metadata.">
+<meta name="description" content="Subsonic Player client update announcements, release notes and version history. Android 1.3.2 focuses on long-play stability: block-mode proxy streams, automatic resume after system reclaim and network recovery.">
 <meta name="theme-color" content="#0e1116">
 <link rel="canonical" href="https://www.lixs.fun/en/releases.html">
 <link rel="alternate" hreflang="zh-CN" href="https://www.lixs.fun/releases.html">
@@ -38,15 +38,40 @@
     <h1>Update announcement &amp; release history</h1>
     <p class="lead">This page records announcements, release notes and version history for the <strong>Subsonic Player client</strong>. Xingyu Music is a separate, self-hosted music library platform — see the <a href="/xingyu/">Xingyu platform page</a> for its deployment and protocol capabilities.</p>
     <nav class="release-toc" aria-label="On this page">
-      <a href="#v1-3-1">Latest: Android 1.3.1 (2026-12-30)</a>
+      <a href="#v1-3-2">Latest: Android 1.3.2 (2027-01-01)</a>
+      <a href="#v1-3-1">1.3.1 (2026-12-30)</a>
       <a href="#v1-3-0">1.3.0 (2026-12-25)</a>
       <a href="#v1-2-1">1.2.1 (2026-12-20)</a>
       <a href="/en/#download">Download latest</a>
     </nav>
 
-    <article class="release-card" id="v1-3-1">
+    <article class="release-card" id="v1-3-2">
       <div class="release-top">
         <span class="release-pill">Latest announcement</span>
+        <span class="release-date">2027-01-01</span>
+        <div class="release-meta"><span>Android 1.3.2</span><span>versionCode 10302</span><span>Original quality preserved</span></div>
+      </div>
+      <h2>Android 1.3.2: long-play stability, block-mode proxy streams and automatic resume</h2>
+      <p>This release keeps original audio quality with no transcoding. On 1.3.1 devices, long playback could still be terminated by the system, and the regular BASS URL stream still retained the whole track in Native memory during play-while-downloading. 1.3.2 switches proxy streams to block mode to bound the Native buffer, saves playback state continuously, adds automatic resume after system reclaim or network recovery, and hardens the foreground media service.</p>
+      <h3 class="release-subhead">What changed</h3>
+      <ul class="release-notes">
+        <li><strong>Bounded Native buffering:</strong> local loopback proxy streams now use <code>BASS_STREAM_BLOCK</code> (proxy streams only; direct URL streams are unchanged) so BASS no longer retains the whole file in Native memory; after download completes playback still switches seamlessly to a complete local file stream with seeking.</li>
+        <li><strong>Size estimation and threshold:</strong> bps returned by Xingyu and kbps returned by standard Subsonic are distinguished, fixing an estimation that treated a 44MB FLAC as 45GB. The disk-backed proxy threshold drops from 32 MiB to 8 MiB, covering the 20–30MB FLACs that previously connected directly over URL streams.</li>
+        <li><strong>Resume after process kill:</strong> state is saved immediately when playback starts and every 15 seconds while playing; after the system reclaims the process, a cold start resumes the last track at the saved position (user pause/stop does not trigger auto-resume).</li>
+        <li><strong>Network interruption recovery:</strong> if the network drops or switches mid-playback, the breakpoint and playback intent are kept and playback resumes automatically when connectivity returns; BASS network retries now back off at 2.5s / 6s / 12s.</li>
+        <li><strong>Foreground service hardening:</strong> the media notification stays ongoing with immediate foreground-service behavior. MIUI / HyperOS power policies may still terminate background processes; enable Autostart, set the battery saver policy to No restrictions, and turn on “Continue playing after task is swiped away” and notifications.</li>
+        <li><strong>Delivery:</strong> 1.3.1 clients can update through the block-level delta; other versions download the full APK. Update manifests are signed with RSA-3072 / SHA-256.</li>
+      </ul>
+      <div class="release-foot">
+        <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.2.apk" download>Download Android 1.3.2</a>
+        <a class="btn" href="/en/#updates">Back to announcement</a>
+      </div>
+      <p class="release-hash">APK: 5,428,876 bytes · SHA-256 4e94a818224952de55507e658f5e20883b5185f15d6ef313528f5d75e70ece4d · 1.3.1→1.3.2 delta: 273,223 bytes</p>
+    </article>
+
+    <article class="release-card" id="v1-3-1">
+      <div class="release-top">
+        <span class="release-pill">Previous release</span>
         <span class="release-date">2026-12-30</span>
         <div class="release-meta"><span>Android 1.3.1</span><span>versionCode 10301</span><span>Original quality preserved</span></div>
       </div>

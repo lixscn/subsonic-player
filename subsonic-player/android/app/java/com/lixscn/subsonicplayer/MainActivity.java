@@ -142,9 +142,11 @@ public class MainActivity extends Activity implements Player.Listener {
         android.util.Log.w("SubsonicPlayer", "BASS 原生库可用=" + com.lixscn.subsonicplayer.player.bass.BassNative.available());
         Ui.applySystemBars(this);
 
-        // 恢复上次队列（不自动播放）；但如果是「刚被系统杀掉」，就自动接上（MIUI 省电常干这事）
-        player.restoreLastQueue();
-        if (savedInstanceState == null) player.autoResumeIfKilled();
+        // 恢复上次队列（不自动播放）；但如果是「刚被系统杀掉」，就自动接上（MIUI 省电常干这事）。
+        // 只有队列尚未恢复时才读存档，避免把正在播放/后台服务已恢复的队列覆盖回旧状态；
+        // 保存过 savedInstanceState 说明是系统杀进程后重建的 Activity，也要尝试自动续播。
+        if (player.current() == null) player.restoreLastQueue();
+        player.autoResumeIfKilled();
 
         // 外部 server.json 存在时优先导入并设为当前服务（换机/批量部署/已有安装也可通过 adb push 更新）；
         // 导入成功后会立即删除该文件，因此不会影响之后在界面里手动切换服务。

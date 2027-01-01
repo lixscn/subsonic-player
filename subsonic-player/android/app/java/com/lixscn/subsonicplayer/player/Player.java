@@ -184,6 +184,50 @@ public class Player {
                 + " Native=" + nativeMb + "MB Java=" + javaMb + "MB");
     }
 
+    /**
+     * 播放中每 15 秒存档一次（当前曲目 + 位置 + playing=true）。
+     * 以前只在暂停/播完时存档：系统硬杀（AutoPowerKill）后读出来是旧曲且 playing=false，
+     * autoResumeIfKilled() 直接跳过 → 表现为「放着放着被杀，之后再也接不上」。
+     */
+    private void maybeSavePlaybackState() {
+        if (!playing || current() == null) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastStateSaveAt < 15000L) return;
+        lastStateSaveAt = now;
+        saveState();
+    }
+
+    /** 网络中断/兜底下载也失败：保留断点与播放意图，等系统 onAvailable 回调后自动续播。 */
+    private void markNetworkInterrupted(String message) {
+        if (bassStream != 0) {
+            double s = BassNative.nativePositionSec(bassStream);
+            if (s >= 0) positionMs = (int) (s * 1000);
+        }
+        networkInterrupted = true;
+        networkResumeMs = Math.max(0, positionMs);
+        playing = false;
+        buffering = false;
+        preparing = false;
+        main.removeCallbacks(ticker);
+        releaseWake();
+        notifyError(message);
+        notifyProgress();
+        PlayLog.w(TAG, "网络中断 → 等待网络恢复自动续播 song="
+                + (current() == null ? "?" : current().id) + " pos=" + networkResumeMs);
+    }
+
+    /** 系统网络恢复（Library 的 onAvailable 回调，主线程）：若有因网络中断停下的播放则自动续播。 */
+    private void handleNetworkAvailable() {
+        if (!networkInterrupted || !playWhenReady || current() == null) return;
+        if (playing || preparing || buffering) return;
+        int pos = Math.max(0, networkResumeMs);
+        PlayLog.w(TAG, "网络恢复 → 自动续播 song=" + current().id + " pos=" + pos);
+        networkInterrupted = false;
+        networkResumeMs = 0;
+        notifyError("网络已恢复，正在续播…");
+        startCurrent(pos);
+    }
+
 
     private void handleFocusChange(int change) {
         if (change == AudioManager.AUDIOFOCUS_LOSS) {
@@ -291,6 +335,16 @@ public class Player {
     private volatile String foregroundDownloadId = "";
     /** 当前 BASS URL 流若由本地边下边播代理提供，记录其 URL 以便释放时注销；不是代理流则空。 */
     private volatile String currentProxyUrl = "";
+    /** 当前 BASS URL 流是否用 BASS_STREAM_BLOCK（仅本地代理边下边播阶段）：不可 seek、不整首占 Native。 */
+    private volatile boolean currentStreamBlocking;
+    /** 因网络中断停止时置 true：保留断点与播放意图，网络恢复后自动续播（用户手动暂停不会触发）。 */
+    private volatile boolean networkInterrupted;
+    /** 网络中断时的曲目位置（毫秒），网络恢复后从这里续播。 */
+    private volatile int networkResumeMs;
+    /** 上次播放中自动存档的时刻（elapsedRealtime），每 15 秒写一次，保证被杀后能恢复到当前曲目/位置。 */
+    private volatile long lastStateSaveAt;
+    /** 代理 BLOCK 流阶段的续播/拖动目标位置；下载完成切本地文件流后跳到该位置（BLOCK 流本身不可 seek）。 */
+    private volatile int pendingProxySeekMs;
     /** 每次发起「边下边播写盘」递增；旧任务收尾时不能清掉新任务的进度/唤醒锁。 */
     private volatile int progressiveSeq;
     /** 前台「先下载后播」期间的 CPU 唤醒锁（慢速下载可能持续几分钟，息屏不能被休眠打断） */
@@ -400,6 +454,7 @@ public class Player {
         @Override
         public void run() {
             logResourceSnapshotIfDue();
+            maybeSavePlaybackState();
             if (bassStream != 0) {
                 // BASS 引擎：位置/时长直接从 BASS 读，其余上报链路完全复用
                 positionMs();
@@ -459,18 +514,28 @@ public class Player {
                 // ★ st：0=STOPPED 1=PLAYING **2=STALLED** 3=PAUSED（以前这里写 st==3，
                 //   把「暂停」当「卡顿」，真正的卡顿(2)永远匹配不到 → 断流重连形同虚设）
                 boolean stalled = (bassStream != 0) && BassNative.nativeIsStalled(bassStream);
+                boolean blockingProxy = currentStreamBlocking;
                 if ((!nearEnd && (st == 0 || stalled)) || (!nearEnd && bassFrozenTicks >= 12)) {
                     bassStallTicks++;
-                    if (bassStallTicks >= 4) {           // 约 2 秒没恢复
+                    // 代理 BLOCK 流：上游按播放进度限速供货，慢网时会 STALLED，但这只是等数据。
+                    // 绝不能像普通 URL 流那样 2 秒就重建（会让下载线程反复重来、丢掉断点）。
+                    // 正常/断网都由下载线程收尾（成功切本地流 / 失败置 networkInterrupted 等网络恢复），
+                    // 这里仅在持续 3 分钟仍无任何结果时兜底重连一次。
+                    int stallLimit = blockingProxy ? 360 : 4;
+                    if (bassStallTicks >= stallLimit) {           // 普通流约 2 秒；代理流约 180 秒
                         bassStallTicks = 0;
                         Item sc = current();
-                        if (sc != null && bassRetryCount < 3) {
+                        if (blockingProxy && networkInterrupted) {
+                            PlayLog.w(TAG, "代理流等待网络恢复中，跳过断流重连 song="
+                                    + (sc == null ? "?" : sc.id));
+                        } else if (sc != null && bassRetryCount < 3) {
                             bassRetryCount++;
                             final int resumeAt = Math.max(0, positionMs);
                             final int attempt = bassRetryCount;
                             final Item retrySong = sc;
                             PlayLog.w(TAG, "BASS 断流，重连第 " + attempt + " 次 pos=" + resumeAt + " state=" + st);
                             restoreSeekMs = resumeAt;
+                            pendingProxySeekMs = resumeAt;
                             if (attempt == 1) {
                                 // 第一轮先换地址：切网（出门/回家）后旧地址多半不可达，原地重试只是白等。
                                 notifyError("网络中断，正在切换地址重连…");
@@ -493,8 +558,7 @@ public class Player {
                                 startWithBass(retrySong, urlFor(retrySong));
                             }
                             return;
-                        }
-                        if (sc != null && bassRetryCount >= 3) {
+                        } else if (sc != null && bassRetryCount >= 3) {
                             bassRetryCount = 4;          // 只兜底/提示一次
                             // 流式重连失败 ≠ 这首不能放：很多网络只是持续抖动，整段下载（缓存）反而能成。
                             PlayLog.w(TAG, "BASS 重连失败，改为整段下载兜底 song=" + sc.id);
@@ -591,6 +655,13 @@ public class Player {
             @Override
             public void onAddressChanged(String url, long latencyMs) {
                 handleAddressChanged(url, latencyMs);
+            }
+        });
+        // 网络从不可达恢复时（切网 / 信号回来）：自动续上因网络中断停下的播放。
+        library.setNetworkListener(new Library.NetworkListener() {
+            @Override
+            public void onNetworkAvailable() {
+                handleNetworkAvailable();
             }
         });
     }
@@ -868,6 +939,10 @@ public class Player {
         if (dc != null && dc.isCasting()) dc.releaseForLocalPlayback();
         ensureService();
         restoreSeekMs = Math.max(0, seekMs);
+        pendingProxySeekMs = restoreSeekMs;
+        networkInterrupted = false;
+        networkResumeMs = 0;
+        lastStateSaveAt = 0;
         releasePlayer();
         durationMs = cur.durationSec > 0 ? cur.durationSec * 1000 : 0;
         positionMs = restoreSeekMs;
@@ -954,6 +1029,9 @@ public class Player {
                             acquireWake();
                             main.removeCallbacks(ticker);
                             main.post(ticker);
+                            networkInterrupted = false;
+                            networkResumeMs = 0;
+                            saveState();
                         } catch (Exception e) {
                             PlayLog.w(TAG, "start() 抛异常", e);
                             notifyError("播放失败：" + e.getMessage());
@@ -1039,12 +1117,15 @@ public class Player {
     }
 
     /**
-     * BASS 的 URL 流（没开 BASS_STREAM_BLOCK）会把**整首文件缓存在 native 堆**里：
-     * 120MB 的 WAV / 200MB+ 的 DSD 会让 PSS 直接冲到几百 MB —— MIUI 的自动省电
-     * 专杀这种大内存后台进程（真机 exit-info：AutoPowerKill）。
-     * 超过这个大小就先下到磁盘（已有 4GB LRU 缓存）再本地播放，内存只剩解码缓冲。
+     * 超过此大小就走「本地回环代理边下边播 + 同时写盘」，下载完成切本地文件流。
+     *
+     * <p>2027-01 真机 1.3.1 日志：阈值 32MB 漏掉了 20–30MB 的 FLAC，它们仍直连 URL，
+     * 被 BASS 整首缓存进 Native（29MB FLAC 就出现 Native 100MB+、RSS 290MB）；
+     * 而且 MIUI 的 PowerKeeper 会连前台播放服务一起 AutoPowerKill（exit-info）。
+     * 降到 8MB 覆盖所有无损曲目；代理阶段改用 BASS_STREAM_BLOCK（Native 只保留有限缓冲），
+     * 下载完成后仍切到完整本地文件流，恢复可 seek 与断点续播。
      */
-    private static final long LARGE_FILE_BYTES = 32L * 1024 * 1024;
+    private static final long LARGE_FILE_BYTES = 8L * 1024 * 1024;
     /** 曲尾预取同样会再占一份完整文件的内存；超过这个大小不建预取流，改为后台下载 */
     private static final long PRELOAD_STREAM_MAX_BYTES = 12L * 1024 * 1024;
 
@@ -1053,9 +1134,17 @@ public class Player {
         if (song == null) return 0;
         if (song.size > 0) return song.size;
         if (song.bitrate > 0 && song.durationSec > 0) {
-            return (long) song.bitrate * 1000L / 8L * song.durationSec;
+            // 声屿返回的 bitRate 已是 bps（如 1646641），标准 Subsonic 返回 kbps（如 320）。
+            // 以前一律 ×1000，把 44MB 的 FLAC 估算成 45,147MB（日志可见），导致阈值判断失真。
+            long bps = song.bitrate > 100000 ? (long) song.bitrate : (long) song.bitrate * 1000L;
+            return bps / 8L * song.durationSec;
         }
         return 0;
+    }
+
+    /** 本地回环代理 URL（LocalCacheProxy）——只有这类 URL 使用 BASS_STREAM_BLOCK 建流。 */
+    private static boolean isProxyUrl(String url) {
+        return url != null && url.startsWith("http://127.0.0.1:");
     }
 
     /**
@@ -1167,10 +1256,12 @@ public class Player {
         bassPendingTrackId = song.id == null ? "" : song.id;
         final String suffix = FormatSupport.suffixOf(song);
         final boolean dsd = "dsf".equals(suffix) || "dff".equals(suffix);
+        final boolean blockingUrl = isProxyUrl(url);
         PlayLog.init(appCtx);
         PlayLog.i("engine=BASS gen=" + gen + " song=" + song.id
                 + " title=" + (song.title == null ? "" : song.title)
                 + " suffix=" + suffix + " dsd=" + dsd
+                + " blocking=" + blockingUrl
                 + " preloaded=" + (preloaded != 0)
                 + " bitrate=" + song.bitrate
                 + " url=" + PlayLog.safeUrl(url));
@@ -1190,8 +1281,14 @@ public class Player {
                             if (!bassInited) initFail = true;
                         }
                         if (!initFail) {
-                            h = dsd ? BassNative.nativeDsdStreamCreateUrl(url)
-                                    : BassNative.nativeStreamCreateUrl(url);
+                            if (blockingUrl) {
+                                // 本地代理流：BASS_STREAM_BLOCK，避免边下边播期间整首文件缓存在 Native 堆。
+                                h = dsd ? BassNative.nativeDsdStreamCreateUrlBlocking(url)
+                                        : BassNative.nativeStreamCreateUrlBlocking(url);
+                            } else {
+                                h = dsd ? BassNative.nativeDsdStreamCreateUrl(url)
+                                        : BassNative.nativeStreamCreateUrl(url);
+                            }
                             // 错误码是「按线程」保存的：必须在建流这个线程里取，回主线程再问已经晚了
                             if (h == 0) createErr = BassNative.nativeErrorCode();
                         }
@@ -1221,7 +1318,7 @@ public class Player {
                             }
                             return;
                         }
-                        finishBassStart(song, url, fh, ferr, finitFail, preloaded != 0);
+                        finishBassStart(song, url, fh, ferr, finitFail, preloaded != 0, blockingUrl);
                     }
                 });
             }
@@ -1229,8 +1326,10 @@ public class Player {
     }
 
     /** 建流完成后回到主线程的收尾（即原 startWithBass 的后半段逻辑） */
-    private void finishBassStart(Item song, String url, long h, int createErr, boolean initFail, boolean usedPreload) {
+    private void finishBassStart(Item song, String url, long h, int createErr, boolean initFail,
+                                 boolean usedPreload, boolean blockingUrl) {
         bassPendingTrackId = "";
+        currentStreamBlocking = blockingUrl;
         try {
             if (initFail) {
                 preparing = false;
@@ -1315,7 +1414,12 @@ public class Player {
                     Math.max(0f, Math.min(1f, volumePercent / 100f)) * duckFactor);
             // URL 流刚建好时这一次 seek 经常失败（BASS 还没拿到足够数据做「秒 ↔ 字节」换算），
             // 所以只当「尽力而为」，真正的定位交给起播后的 seekAfterStart 重试。
-            if (restoreSeekMs > 0) BassNative.nativeSeekSec(bassStream, restoreSeekMs / 1000.0);
+            if (restoreSeekMs > 0 && !currentStreamBlocking) {
+                BassNative.nativeSeekSec(bassStream, restoreSeekMs / 1000.0);
+            }
+            if (currentStreamBlocking && restoreSeekMs > 0) {
+                pendingProxySeekMs = restoreSeekMs;      // BLOCK 流不可 seek：切本地文件流后再跳
+            }
 
             preparing = false;
             if (playWhenReady && !acquireFocus()) {
@@ -1338,7 +1442,8 @@ public class Player {
             if (playing) acquireWake();
             buffering = false;
             PlayLog.w(TAG, "BASS 播放 song=" + song.id + " suffix=" + FormatSupport.suffixOf(song)
-                    + " ok=" + ok + " dur=" + BassNative.nativeDurationSec(bassStream));
+                    + " ok=" + ok + " blocking=" + currentStreamBlocking
+                    + " dur=" + BassNative.nativeDurationSec(bassStream));
             if (!playing && playWhenReady) {
                 notifyError("BASS 播放失败（错误码 " + BassNative.nativeErrorCode() + "）");
             } else {
@@ -1346,7 +1451,14 @@ public class Player {
                 main.post(ticker);
                 scrobble(song, false);
                 cacheInBackground(song);   // 边播边存：下次重播零流量（受流量模式约束）
-                if (restoreSeekMs > 0) seekAfterStart(bassStream, restoreSeekMs);
+                if (currentStreamBlocking && restoreSeekMs > 0) pendingProxySeekMs = restoreSeekMs;
+                if (restoreSeekMs > 0 && !currentStreamBlocking) seekAfterStart(bassStream, restoreSeekMs);
+                if (playing) {
+                    networkInterrupted = false;
+                    networkResumeMs = 0;
+                    lastStateSaveAt = android.os.SystemClock.elapsedRealtime();
+                    saveState();           // 起播成功立即存档：被杀后能恢复到当前曲目/位置
+                }
             }
             notifyProgress();
         } catch (Throwable t) {
@@ -1742,14 +1854,17 @@ public class Player {
      * 直接用 captured 的旧 URL 重试等于白换。
      */
     private void retryBassAfterDelay(final Item song, final int attempt) {
+        long delay = attempt <= 1 ? 2500L : (attempt == 2 ? 6000L : 12000L);
         main.postDelayed(new Runnable() {
             @Override
             public void run() {
                 Item c = current();
                 if (c == null || song.id == null || !song.id.equals(c.id)) return;
+                // 期间网络恢复回调 / 用户手动继续已重新起播：不要重复建流。
+                if (playing || networkInterrupted) return;
                 startWithBass(song, urlFor(song));
             }
-        }, 1200L * attempt);
+        }, delay);
     }
 
     /**
@@ -2231,7 +2346,10 @@ public class Player {
                         }
                         if (!okFinal) {
                             PlayLog.w(TAG, "边下边播：原始文件落盘失败 song=" + song.id);
-                            if (current() != null && song.id.equals(current().id)) {
+                            Item curNow = current();
+                            if (playWhenReady && curNow != null && song.id.equals(curNow.id)) {
+                                markNetworkInterrupted("网络中断，等待网络恢复后续播…");
+                            } else if (curNow != null && song.id.equals(curNow.id)) {
                                 notifyError("原始文件缓存失败，正在尝试网络重试…");
                             }
                             return;
@@ -2299,10 +2417,13 @@ public class Player {
                         }
                         long old = bassStream;
                         int pos = old != 0 ? positionMs() : positionMs;
+                        // 代理 BLOCK 流不可 seek：起播断点/断流恢复/用户拖动都记在 pendingProxySeekMs，
+                        // 切到完整本地文件流后用这个目标位置定位。
+                        final int targetPos = pendingProxySeekMs > 0 ? pendingProxySeekMs : pos;
                         boolean shouldPlay = playWhenReady;
                         BassNative.nativeSetVolume(nh,
                                 Math.max(0f, Math.min(1f, volumePercent / 100f)) * duckFactor);
-                        if (pos > 0) BassNative.nativeSeekSec(nh, pos / 1000.0);
+                        if (targetPos > 0) BassNative.nativeSeekSec(nh, targetPos / 1000.0);
                         if (old != 0) {
                             try {
                                 BassNative.nativeStop(old);
@@ -2328,6 +2449,9 @@ public class Player {
                         }
                         bassStream = nh;
                         playing = shouldPlay && started;
+                        currentStreamBlocking = false;
+                        networkInterrupted = false;
+                        networkResumeMs = 0;
                         if (old != 0 && old != nh) {
                             try {
                                 BassNative.nativeFreeStream(old);
@@ -2336,7 +2460,10 @@ public class Player {
                         }
                         if (proxyUrl.equals(currentProxyUrl)) currentProxyUrl = "";
                         LocalCacheProxy.unregisterUrl(proxyUrl);
-                        bassLastPos = pos;
+                        bassLastPos = targetPos;
+                        positionMs = targetPos;
+                        restoreSeekMs = 0;
+                        pendingProxySeekMs = 0;
                         bassStallTicks = 0;
                         bassFrozenTicks = 0;
                         bassEndTicks = 0;
@@ -2346,8 +2473,10 @@ public class Player {
                             main.removeCallbacks(ticker);
                             main.post(ticker);
                         }
+                        if (targetPos > 0) seekAfterStart(nh, targetPos);
+                        saveState();
                         PlayLog.w(TAG, "边下边播完成 → 切换本地文件流并释放 BASS URL 缓冲 song="
-                                + song.id + " pos=" + pos + " playing=" + playing);
+                                + song.id + " pos=" + targetPos + " playing=" + playing);
                         lastResourceLogAt = 0;
                         logResourceSnapshotIfDue();
                         notifyProgress();
@@ -2410,9 +2539,15 @@ public class Player {
                                 clearDownloadProgress(song.id);
                                 clearForegroundDownload(song.id);
                                 releaseDownloadWake();
-                                buffering = false;
-                                notifyError("下载失败，无法播放此曲");
-                                notifyProgress();
+                                Item curNow = current();
+                                if (playWhenReady && curNow != null && song.id != null
+                                        && song.id.equals(curNow.id)) {
+                                    markNetworkInterrupted("网络中断，等待网络恢复后续播…");
+                                } else {
+                                    buffering = false;
+                                    notifyError("下载失败，无法播放此曲");
+                                    notifyProgress();
+                                }
                             }
                         }
                     });
@@ -2428,6 +2563,9 @@ public class Player {
     /** 用本地文件建 BASS 流（供「先下载后播」使用） */
     private void startWithBassLocal(Item song, String path) {
         try {
+            currentStreamBlocking = false;
+            networkInterrupted = false;
+            networkResumeMs = 0;
             // ★★ BASS_Init 是懒执行的（原先只在「后台建流」那条路上调用），
             // 而「缓存命中 → 本地播放」是直接建本地流、绕过了它 ——
             // 于是首次播放（BASS 尚未初始化）必然报 **错误码 8 = BASS_ERROR_INIT**。
@@ -2485,6 +2623,8 @@ public class Player {
                 main.removeCallbacks(ticker);
                 main.post(ticker);
                 scrobble(song, false);
+                lastStateSaveAt = android.os.SystemClock.elapsedRealtime();
+                saveState();
             }
             notifyProgress();
         } catch (Throwable e) {
@@ -2509,6 +2649,7 @@ public class Player {
         if (proxy != null && proxy.length() > 0) {
             LocalCacheProxy.unregisterUrl(proxy);
         }
+        currentStreamBlocking = false;
     }
 
     private void applyVolume() {
@@ -2576,6 +2717,15 @@ public class Player {
         }
         PlayLog.w(TAG, "继续播放 song=" + cur.id + " pos=" + positionMs);
         playWhenReady = true;
+        // 上一次因网络中断停下（BASS 流仍停在 STALLED/STOPPED）：按保存的断点重新起播，
+        // 不能简单 nativePlay 旧流 —— 旧代理连接已随下载线程失败而结束。
+        if (networkInterrupted) {
+            int pos = Math.max(0, networkResumeMs);
+            networkInterrupted = false;
+            networkResumeMs = 0;
+            startCurrent(pos);
+            return;
+        }
         // 建流还在后台线程跑（bassStream 尚未赋值）：这次 resume 只记下「想播」即可。
         // 否则会再起一条流、作废原来那条 —— 反复 resume 就变成跳歌雪崩。
         if (bassStream == 0 && mp == null && (preparing || buffering)) {
@@ -2589,6 +2739,8 @@ public class Player {
             acquireWake();
             main.removeCallbacks(ticker);
             main.post(ticker);
+            lastStateSaveAt = android.os.SystemClock.elapsedRealtime();
+            saveState();
             notifyProgress();
             return;
         }
@@ -2604,6 +2756,8 @@ public class Player {
             acquireWake();
             main.removeCallbacks(ticker);
             main.post(ticker);
+            lastStateSaveAt = android.os.SystemClock.elapsedRealtime();
+            saveState();
             Item c = current();
             scrobble(c, false);
         } catch (Exception e) {
@@ -2697,7 +2851,8 @@ public class Player {
     private boolean replayCurrentBySeek() {
         if (bassStream == 0) return false;
         try {
-            BassNative.nativeSeekSec(bassStream, 0);
+            boolean seeked = BassNative.nativeSeekSec(bassStream, 0);
+            if (currentStreamBlocking && !seeked) return false;   // BLOCK 流不可定位：重新起播
             if (!acquireFocus()) return false;
             if (!BassNative.nativePlay(bassStream, false)) return false;
             positionMs = 0;
@@ -2811,10 +2966,19 @@ public class Player {
     }
 
     public void seekTo(int ms) {
+        restoreSeekMs = 0;
+        pendingProxySeekMs = 0;
         positionMs = Math.max(0, ms);
         if (bassStream != 0) {
+            if (currentStreamBlocking) {
+                // 代理 BLOCK 流不可 seek：先记下目标，下载完成切本地文件流时定位到该位置。
+                pendingProxySeekMs = positionMs;
+                notifyProgress();
+                return;
+            }
             BassNative.nativeSeekSec(bassStream, positionMs / 1000.0);
             notifyProgress();
+            saveState();
             return;
         }
         if (mp != null && !preparing) {
@@ -2824,6 +2988,7 @@ public class Player {
             }
         }
         notifyProgress();
+        saveState();
     }
 
 
@@ -2901,7 +3066,9 @@ public class Player {
             ok = sp.edit().putString("state", o.toString()).commit();
             // 正在播 → 记下「这是被系统杀掉时该续播的状态」；
             // 用户主动划掉任务/按停止会清掉这个标记（见 markUserStopped）
-            if (playing) ok = sp.edit().putBoolean("autoResumeOk", true).commit();
+            if (playing && !sp.getBoolean("autoResumeOk", false)) {
+                ok = sp.edit().putBoolean("autoResumeOk", true).commit();
+            }
             PlayLog.w(TAG, "存档 song=" + (cur == null ? "无" : cur.id) + " pos=" + positionMs
                     + " playing=" + playing + " 落盘=" + ok);
         } catch (Exception ignored) {
@@ -2917,6 +3084,8 @@ public class Player {
      */
     public boolean autoResumeIfKilled() {
         try {
+            PlayLog.init(appCtx);
+            if (playing || preparing || buffering || bassStream != 0 || mp != null) return false;
             boolean flag = sp.getBoolean("autoResumeOk", false);
             String raw = sp.getString("state", "");
             PlayLog.w(TAG, "冷启动续播检查：autoResumeOk=" + flag + " 状态长度="
@@ -2945,10 +3114,11 @@ public class Player {
                 sp.edit().putBoolean("autoResumeOk", false).apply();
                 return false;
             }
-            sp.edit().putBoolean("autoResumeOk", false).apply();
             PlayLog.w(TAG, "检测到上次被系统杀掉时正在播放 → 自动续播 song=" + current().id
                     + " pos=" + positionMs + "（" + (age / 1000) + " 秒前）");
             playWhenReady = true;
+            networkInterrupted = false;
+            networkResumeMs = 0;
             startCurrent(positionMs);
             return true;
         } catch (Throwable t) {

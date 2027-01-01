@@ -44,7 +44,7 @@
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "Music Player",
   "operatingSystem": "Windows 10/11, Android 10+, HarmonyOS NEXT",
-  "softwareVersion": "1.3.1",
+  "softwareVersion": "1.3.2",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "inLanguage": "en",
@@ -151,7 +151,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3v-6zm0 13 7.5 1v-6.9H3v5.9zm9 1.2L21 21V12.6h-9v7.1zm0-15.4v7.2h9V3l-9 1.3z"/></svg>
             Download for Windows
           </a>
-          <a class="btn" href="/downloads/SubsonicPlayer-android-1.3.1.apk" download>
+          <a class="btn" href="/downloads/SubsonicPlayer-android-1.3.2.apk" download>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.6 9.5 19 7.1a.4.4 0 0 0-.7-.4l-1.4 2.5a8.6 8.6 0 0 0-7.8 0L7.7 6.7a.4.4 0 0 0-.7.4l1.4 2.4A8.2 8.2 0 0 0 4 16h16a8.2 8.2 0 0 0-4.4-6.5zM9 13.5a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8zm6 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z"/></svg>
             Download for Android
           </a>
@@ -181,44 +181,44 @@
       <div class="section-head">
         <p class="eyebrow">Release Announcement</p>
         <h2>Update announcement</h2>
-        <p class="section-sub">Subsonic Player for Android 1.3.1 is now available. Updates are delivered through GitHub Releases with a website mirror fallback; clients on 1.3.0 can use the block-level delta update.</p>
+        <p class="section-sub">Subsonic Player for Android 1.3.2 is now available. This release focuses on long background playback stability and automatic resume after the system reclaims the app; original audio quality is preserved with no transcoding.</p>
       </div>
       <div class="release-card">
         <div class="release-top">
           <span class="release-pill">Latest release</span>
-          <span class="release-date">2026-12-30</span>
-          <div class="release-meta"><span>Android 1.3.1</span><span>versionCode 10301</span></div>
+          <span class="release-date">2027-01-01</span>
+          <div class="release-meta"><span>Android 1.3.2</span><span>versionCode 10302</span></div>
         </div>
-        <h3>Android 1.3.1: play-while-downloading to disk and release the BASS Native buffer</h3>
-        <p>This release keeps original audio quality and does not transcode. It fixes original-quality large files retaining the whole track in Native memory during background playback, and resolves intermittent missing track titles on Bluetooth receivers.</p>
+        <h3>Android 1.3.2: long-play stability and automatic resume</h3>
+        <p>1.3.1 device logs show that long playback was still terminated by MIUI PowerKeeper (AutoPowerKill), while the regular BASS URL stream still retained the whole track in Native memory during play-while-downloading. This release bounds the Native buffer for proxy streams, saves playback state continuously, and adds automatic resume after system reclaim or network recovery.</p>
         <h4 class="release-subhead">What changed</h4>
         <ul class="release-notes">
-          <li><strong>Progressive playback with disk cache:</strong> original-quality files over 32 MiB stream through a local loopback proxy while being written to the playback cache. BASS read-ahead is limited to roughly 1.25× playback rate plus a ~6 second initial burst, instead of pulling the whole file into Native memory at once.</li>
-          <li><strong>Switch to local stream after download:</strong> once the file is on disk, playback switches to the local file at the current position and releases the BASS URL stream's full-track memory buffer. The cached file remains for zero-traffic replays.</li>
-          <li><strong>Pause cleanup and resource sampling:</strong> paused streams and decoders are released after 30 seconds. Playback writes per-minute samples of threads, file descriptors, RSS, Native and Java memory to the log.</li>
-          <li><strong>Bluetooth metadata fix:</strong> added <code>MEDIA_ID</code> and re-send complete title, artist and duration metadata once playback actually starts or resumes, improving compatibility with car head units and Bluetooth speakers.</li>
-          <li><strong>Additional changes:</strong> play count and last-played fields, client millisecond timestamps for <code>scrobble</code>, external <code>server.json</code> configuration import, and 45-day playback-cache cleanup.</li>
+          <li><strong>Bounded Native buffering:</strong> local loopback proxy streams now use <code>BASS_STREAM_BLOCK</code> (proxy streams only; direct URL streams are unchanged) so BASS no longer retains the whole file in Native memory; after download completes playback still switches seamlessly to a complete local file stream with seeking.</li>
+          <li><strong>Size estimation and threshold:</strong> bps returned by Xingyu and kbps returned by standard Subsonic are distinguished, fixing an estimation that treated a 44MB FLAC as 45GB. The disk-backed proxy threshold drops from 32 MiB to 8 MiB, covering the 20–30MB FLACs that previously connected directly over URL streams.</li>
+          <li><strong>Resume after process kill:</strong> state is saved immediately when playback starts and every 15 seconds while playing; after the system reclaims the process, a cold start resumes the last track at the saved position (user pause/stop does not trigger auto-resume).</li>
+          <li><strong>Network interruption recovery:</strong> if the network drops or switches mid-playback, the breakpoint and playback intent are kept and playback resumes automatically when connectivity returns; BASS network retries now back off at 2.5s / 6s / 12s.</li>
+          <li><strong>Foreground service hardening:</strong> the media notification stays ongoing with immediate foreground-service behavior. MIUI / HyperOS power policies may still terminate background processes; enable Autostart, set the battery saver policy to No restrictions, and turn on “Continue playing after task is swiped away” and notifications.</li>
         </ul>
         <div class="release-foot">
-          <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.1.apk" download>Download Android 1.3.1</a>
+          <a class="btn btn-primary" href="/downloads/SubsonicPlayer-android-1.3.2.apk" download>Download Android 1.3.2</a>
           <a class="btn" href="/en/releases.html">Full release history</a>
         </div>
-        <p class="release-hash">APK SHA-256: 0384b1f661f736919a28b7d52fabec195ee44e6e063fc7bdf08ec4b940a70d11 · 5,428,876 bytes</p>
+        <p class="release-hash">APK SHA-256: 4e94a818224952de55507e658f5e20883b5185f15d6ef313528f5d75e70ece4d · 5,428,876 bytes · 1.3.1→1.3.2 delta: 273,223 bytes</p>
       </div>
 
       <h3 class="release-subhead">Release history</h3>
       <ul class="release-list">
         <li class="release-item">
+          <div class="ver">1.3.2<small>2027-01-01 · Android</small></div>
+          <div><h4>Long-play stability, block-mode proxy streams and automatic resume</h4><ul><li>Proxy streams now use BASS_STREAM_BLOCK to bound Native memory; the disk-backed threshold drops to 8 MiB, covering 20–30MB FLACs.</li><li>State is saved every 15 seconds so system reclaim resumes automatically; network recovery resumes playback.</li></ul><a href="/en/releases.html#v1-3-2">Details →</a></div>
+        </li>
+        <li class="release-item">
           <div class="ver">1.3.1<small>2026-12-30 · Android</small></div>
-          <div><h4>Progressive disk-backed playback and Native buffer release</h4><ul><li>Original-quality files above 32 MiB play while downloading and cache to disk, then switch to a local file stream.</li><li>30-second pause cleanup, resource sampling and Bluetooth metadata fixes.</li></ul><a href="/en/releases.html#v1-3-1">Details →</a></div>
+          <div><h4>Progressive disk-backed playback and Native buffer release</h4><ul><li>Original-quality files play while downloading and cache to disk, then switch to a local file stream.</li><li>30-second pause cleanup, resource sampling and Bluetooth metadata fixes.</li></ul><a href="/en/releases.html#v1-3-1">Details →</a></div>
         </li>
         <li class="release-item">
           <div class="ver">1.3.0<small>2026-12-25 · multi-platform</small></div>
           <div><h4>Independent client updates and optional Xingyu integration</h4><ul><li>Android / Windows / HarmonyOS clients use GitHub Releases with a website mirror fallback.</li><li>RSA-3072 signed manifests, Android block-level delta updates and a refreshed Windows palette.</li></ul><a href="/en/releases.html#v1-3-0">Details →</a></div>
-        </li>
-        <li class="release-item">
-          <div class="ver">1.2.1<small>2026-12-20 · Windows</small></div>
-          <div><h4>Desktop connection stability</h4><p>Read-only requests retry with backoff when responses are interrupted.</p><a href="/en/releases.html">Full history →</a></div>
         </li>
       </ul>
       <p class="changelog-note">Older versions and downloads are listed in the <a href="/en/releases.html">release history</a> and on <a href="https://github.com/lixscn/subsonic-player/releases" rel="noopener">GitHub Releases</a>.</p>
@@ -348,7 +348,7 @@
         </article>
         <article class="dl-card">
           <h3>Android app</h3>
-          <p class="dl-ver">v1.3.1 · minSdk 29 (Android 10+)</p>
+          <p class="dl-ver">v1.3.2 · minSdk 29 (Android 10+)</p>
           <ul>
             <li>Background playback, notification and lock-screen controls, headset buttons and audio focus</li>
             <li>DLNA / UPnP casting: play on LAN speakers, TVs and AV receivers with your phone as the remote</li>
@@ -356,7 +356,7 @@
             <li>Native UI: bottom navigation, mini player, full-screen player with lyrics and queue</li>
             <li>Separate LAN and WAN addresses — switch to your HTTPS domain automatically when away</li>
           </ul>
-          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-1.3.1.apk" download>Download for Android (~5.4 MB)</a>
+          <a class="btn btn-primary block" href="/downloads/SubsonicPlayer-android-1.3.2.apk" download>Download for Android (~5.4 MB)</a>
           <p class="hint">The APK is self-signed; allow installation from unknown sources when prompted. Built-in decoders: mp3 / m4a (AAC) / FLAC / WAV / OGG / DSD (.dsf) / APE / WavPack / Opus — no server-side transcoding required.</p>
         </article>
         <article class="dl-card">

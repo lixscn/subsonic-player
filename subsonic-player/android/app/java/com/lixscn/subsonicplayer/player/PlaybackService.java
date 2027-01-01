@@ -275,7 +275,14 @@ public class PlaybackService extends Service implements Player.Listener {
                 .setContentIntent(contentIntent)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setShowWhen(false)
-                .setOngoing(player.isPlaying());
+                // 播放服务存续期间通知常驻（与主流音乐 App 一致）：暂停也保留，方便回控，
+                // 也避免 MIUI 把可滑掉的通知当成可清理的后台进程。
+                .setOnlyAlertOnce(true)
+                .setOngoing(true);
+        if (Build.VERSION.SDK_INT >= 31) {
+            // 媒体播放前台服务：通知立即展示，减少系统延后/降级前台服务导致的清理。
+            b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        }
 
         if (artwork != null && cur != null && cur.id.equals(artworkSongId)) {
             b.setLargeIcon(artwork);

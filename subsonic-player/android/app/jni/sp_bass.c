@@ -167,6 +167,28 @@ JNIEXPORT jlong JNICALL JNI_FN(nativeStreamCreateUrl)(JNIEnv *env, jclass clazz,
     return (jlong) h;
 }
 
+/* 本地回环代理专用的 URL 建流：带 BASS_STREAM_BLOCK。
+ *
+ * 为什么不带 BLOCK 的 URL 流不行（2027-01 真机复测）：
+ *   BASS 对普通 URL 流会把整首文件下载并保留在 native 堆（见上方 nativeInit 注释）。
+ *   真机 1.3.1 播放 57MB FLAC 时，边下边播期间 Native 仍涨到 142MB（切本地文件流后才降），
+ *   MIUI 的 PowerKeeper 会在播放中把前台服务 AutoPowerKill 掉。
+ *
+ * 这里只对 Player 的本地代理 URL 使用 BLOCK：
+ *   - 代理只交付已落盘的数据，按播放进度限速供给；
+ *   - BLOCK 模式按块消费、不整首缓存，Native 只保留有限缓冲；
+ *   - 代理阶段不可 seek，但下载完成（几百毫秒~一两分钟，取决于上游带宽）后玩家会切到
+ *     完整本地文件流，恢复可 seek 与断点续播。普通直连 URL 流仍走上面的非 BLOCK 版本。 */
+JNIEXPORT jlong JNICALL JNI_FN(nativeStreamCreateUrlBlocking)(JNIEnv *env, jclass clazz, jstring url) {
+    (void) clazz;
+    if (url == NULL) return 0;
+    const char *u = (*env)->GetStringUTFChars(env, url, NULL);
+    if (u == NULL) return 0;
+    HSTREAM h = BASS_StreamCreateURL(u, 0, SP_STREAM_FLAGS | BASS_STREAM_BLOCK, NULL, NULL);
+    (*env)->ReleaseStringUTFChars(env, url, u);
+    return (jlong) h;
+}
+
 /* 从本地文件建流（含 WAV 24/32bit、FLAC、APE、WavPack、Opus 等） */
 JNIEXPORT jlong JNICALL JNI_FN(nativeStreamCreateFile)(JNIEnv *env, jclass clazz, jstring path) {
     (void) clazz;
@@ -205,6 +227,22 @@ JNIEXPORT jlong JNICALL JNI_FN(nativeDsdStreamCreateUrl)(JNIEnv *env, jclass cla
     HSTREAM h = BASS_DSD_StreamCreateURL(u, 0, SP_STREAM_FLAGS, NULL, NULL, 0);
     (*env)->ReleaseStringUTFChars(env, url, u);
     sp_enable_resume(h);
+    return (jlong) h;
+#else
+    (void) env; (void) url;
+    return 0;
+#endif
+}
+
+/* DSD 代理流的 BLOCK 版本：理由同 nativeStreamCreateUrlBlocking（DSD 单曲动辄上百 MB）。 */
+JNIEXPORT jlong JNICALL JNI_FN(nativeDsdStreamCreateUrlBlocking)(JNIEnv *env, jclass clazz, jstring url) {
+    (void) clazz;
+#ifdef SP_HAVE_DSD
+    if (url == NULL) return 0;
+    const char *u = (*env)->GetStringUTFChars(env, url, NULL);
+    if (u == NULL) return 0;
+    HSTREAM h = BASS_DSD_StreamCreateURL(u, 0, SP_STREAM_FLAGS | BASS_STREAM_BLOCK, NULL, NULL, 0);
+    (*env)->ReleaseStringUTFChars(env, url, u);
     return (jlong) h;
 #else
     (void) env; (void) url;

@@ -56,11 +56,17 @@ public final class BassNative {
     /** 从 URL 建流（鉴权参数直接写在 query 里） */
     public static native long nativeStreamCreateUrl(String url);
 
+    /** 从本地回环代理 URL 建流（BASS_STREAM_BLOCK：按块消费，不把整首文件缓存在 native 堆）。 */
+    public static native long nativeStreamCreateUrlBlocking(String url);
+
     /** 从本地文件建流（WAV 24/32bit、FLAC、APE、WavPack、Opus 等） */
     public static native long nativeStreamCreateFile(String path);
 
     /** DSD 直接流播（bassdsd 新版提供 URL 接口） */
     public static native long nativeDsdStreamCreateUrl(String url);
+
+    /** DSD 本地代理 URL 建流（BLOCK，理由同 nativeStreamCreateUrlBlocking）。 */
+    public static native long nativeDsdStreamCreateUrlBlocking(String url);
 
     /** DSD 本地文件（URL 版失败时的退路） */
     public static native long nativeDsdCreateFile(String path);
